@@ -4,6 +4,7 @@ import { useAppState } from "@/hooks/use-app-state"
 import { useDemoMode } from "@/hooks/use-demo-mode"
 import { useAuth } from "@/hooks/use-auth"
 import { QuestProgressProvider } from "@/hooks/use-quest-progress"
+import { clearAllDrafts } from "@/lib/drafts"
 import { updateCareerTrack } from "@/app/actions/profile"
 import AuthScreen from "@/components/screens/auth"
 import OnboardingScreen from "@/components/screens/onboarding"
@@ -152,6 +153,7 @@ export default function FYPApp() {
   const signOut = cloud
     ? async () => {
         await auth.signOut()
+        clearAllDrafts()
         appState.resetAppState()
       }
     : undefined

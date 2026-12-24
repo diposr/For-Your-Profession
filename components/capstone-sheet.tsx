@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Loader2, X, CheckCircle2 } from "lucide-react"
 import { getCapstone, getCareerContent } from "@/lib/content"
 import { submitCapstone, type Submission, type SubmissionInput } from "@/app/actions/submissions"
+import { clearDraft, loadDraft, saveDraft } from "@/lib/drafts"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
@@ -61,16 +62,29 @@ export default function CapstoneSheet({ open, careerTrack, existing, onClose, on
   const [errors, setErrors] = useState<Partial<Record<FieldKey, string>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [hasDraft, setHasDraft] = useState(false)
+  // Only user edits are saved as drafts, never the values loaded on open.
+  const dirty = useRef(false)
 
-  // Reset the form each time the sheet opens.
+  // Reset the form each time the sheet opens; restore an unsent draft for new work.
   useEffect(() => {
     if (open) {
-      setFields(initial())
+      dirty.current = false
+      const draft = existing ? null : loadDraft<Fields>(careerTrack)
+      setFields({ ...initial(), ...(draft ?? {}) })
+      setHasDraft(Boolean(draft))
       setErrors({})
       setFormError(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, existing?.id])
+
+  useEffect(() => {
+    if (open && !existing && dirty.current) {
+      saveDraft(careerTrack, fields)
+      setHasDraft(true)
+    }
+  }, [open, existing, careerTrack, fields])
 
   // Close on Escape.
   useEffect(() => {
@@ -83,12 +97,14 @@ export default function CapstoneSheet({ open, careerTrack, existing, onClose, on
   if (!open || !capstone) return null
 
   const update = <K extends keyof Fields>(key: K, value: Fields[K]) => {
+    dirty.current = true
     setFields((f) => ({ ...f, [key]: value }))
     setErrors((e) => ({ ...e, [key]: undefined }))
   }
 
   const toggleSkill = (skill: string) => {
     // Functional update: quick successive taps must not overwrite each other.
+    dirty.current = true
     setFields((f) => {
       const current = f.skills ?? []
       return {
@@ -106,6 +122,8 @@ export default function CapstoneSheet({ open, careerTrack, existing, onClose, on
     try {
       const result = await submitCapstone({ ...fields, careerTrack })
       if (result.ok) {
+        clearDraft(careerTrack)
+        setHasDraft(false)
         onSaved(result.submission)
       } else {
         setErrors(result.fieldErrors ?? {})
@@ -158,6 +176,11 @@ export default function CapstoneSheet({ open, careerTrack, existing, onClose, on
             Ceritakan apa yang kamu kerjakan. Entri ini akan menjadi bagian Skill Portfolio kamu dan{" "}
             <span style={{ color: "#FAFAFA" }}>tetap privat</span> sampai kamu memilih untuk mempublikasikannya.
           </p>
+          {!existing && hasDraft && (
+            <p style={{ fontFamily: font, fontSize: "11px", color: "#FFD60A" }}>
+              Draf tersimpan otomatis di perangkat ini.
+            </p>
+          )}
 
           <label className="flex flex-col gap-1.5">
             <Label text="Judul proyek" hint={`${(fields.title ?? "").length}/120`} />
