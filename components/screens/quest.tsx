@@ -1,12 +1,15 @@
 "use client"
 
-import { useState } from "react"
-import { CheckCircle2, Lock, Trophy, Code, Play, BookOpen, Wrench, Share2, ChevronDown, Flame } from "lucide-react"
-import { getCareerContent, QuestTask } from "@/lib/content"
+import { useEffect, useState } from "react"
+import { CheckCircle2, Lock, Trophy, Code, Play, BookOpen, Wrench, Share2, ChevronDown, Zap } from "lucide-react"
+import { getCareerContent, getCapstone, getLevel, isCapstoneTask, QuestTask } from "@/lib/content"
+import { getMySubmission, type Submission } from "@/app/actions/submissions"
+import CapstoneSheet from "@/components/capstone-sheet"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
 
 interface QuestScreenProps {
   careerTrack: string
+  isFullscreen?: boolean
 }
 
 const taskTypeIcons: Record<string, React.FC<any>> = {
@@ -27,8 +30,35 @@ const taskTypeLabels: Record<string, string> = {
 
 export default function QuestScreen({ careerTrack }: QuestScreenProps) {
   const content = getCareerContent(careerTrack)
-  const { progress, isHydrated, completeTask, uncompleteTask, isTaskCompleted, getStats } = useQuestProgress()
+  const { totalXP, isHydrated, isCloud, syncError, clearSyncError, completeTask, uncompleteTask, isTaskCompleted, getStats } = useQuestProgress()
+  const { level } = getLevel(totalXP)
   const [expandedDay, setExpandedDay] = useState<number | null>(1)
+
+  // Capstone: the Day 7 build task whose output becomes a portfolio entry.
+  const capstone = getCapstone(careerTrack)
+  const [submission, setSubmission] = useState<Submission | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [savedNotice, setSavedNotice] = useState(false)
+
+  useEffect(() => {
+    if (!isCloud || !capstone) return
+    let cancelled = false
+    getMySubmission(capstone.taskId)
+      .then((s) => {
+        if (!cancelled) setSubmission(s)
+      })
+      .catch((e) => console.error("[FYP] Failed to load capstone submission:", e))
+    return () => {
+      cancelled = true
+    }
+  }, [isCloud, capstone?.taskId])
+
+  const handleCapstoneSaved = (saved: Submission) => {
+    setSubmission(saved)
+    setSheetOpen(false)
+    setSavedNotice(true)
+    completeTask(saved.taskId) // keep local progress in sync (server already recorded it)
+  }
 
   const stats = getStats(careerTrack)
   const xpEarned = content.weeklyQuest.days
@@ -53,6 +83,40 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
       className="h-full flex flex-col p-5 safe-area-inset-top overflow-y-auto"
       style={{ background: '#0A0A0A' }}
     >
+      {syncError && (
+        <button
+          role="alert"
+          onClick={clearSyncError}
+          className="mb-3 px-3 py-2 rounded-lg text-left"
+          style={{
+            fontFamily: "'Cabinet Grotesk', sans-serif",
+            fontSize: '12px',
+            color: '#FF6B6B',
+            background: '#FF6B6B15',
+            border: '1px solid #FF6B6B40',
+          }}
+        >
+          {syncError} <span style={{ color: '#888888' }}>(tutup)</span>
+        </button>
+      )}
+
+      {savedNotice && (
+        <button
+          role="status"
+          onClick={() => setSavedNotice(false)}
+          className="mb-3 px-3 py-2 rounded-lg text-left"
+          style={{
+            fontFamily: "'Cabinet Grotesk', sans-serif",
+            fontSize: '12px',
+            color: '#FFD60A',
+            background: '#FFD60A15',
+            border: '1px solid #FFD60A40',
+          }}
+        >
+          Karya tersimpan dan masuk ke Skill Portfolio kamu (masih privat). <span style={{ color: '#888888' }}>(tutup)</span>
+        </button>
+      )}
+
       {/* Header Section */}
       <div className="mb-6 pt-4">
         <div className="flex items-center justify-between mb-1">
@@ -68,7 +132,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
             Quest
           </h1>
           <div className="flex items-center gap-1.5">
-            <Flame className="w-4 h-4" color="#FF4D1C" fill="#FF4D1C" />
+            <Zap className="w-4 h-4" color="#FF4D1C" fill="#FF4D1C" />
             <span
               style={{
                 fontFamily: "'Cabinet Grotesk', sans-serif",
@@ -77,7 +141,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                 color: '#FF4D1C'
               }}
             >
-              {progress.currentStreak}
+              {isHydrated ? `${totalXP} XP` : "–"}
             </span>
           </div>
         </div>
@@ -102,7 +166,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                 fontSize: '14px'
               }}
             >
-              Level 3
+              {isHydrated ? `Level ${level}` : "Level –"}
             </span>
             <span
               style={{
@@ -138,7 +202,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
             fontWeight: 600
           }}
         >
-          7-DAY LEARNING STREAK
+          QUEST 7 HARI
         </h2>
 
         <div className="space-y-2">
@@ -245,6 +309,8 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                     {day.tasks.map((task) => {
                       const isCompleted = isTaskCompleted(task.id)
                       const TaskIcon = taskTypeIcons[task.type]
+                      const isCapstone = isCapstoneTask(task.id)
+                      const dimmed = isCompleted && !isCapstone
 
                       return (
                         <div
@@ -253,8 +319,8 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                           style={{
                             background: '#0F0F0F',
                             borderRadius: '8px',
-                            border: isCompleted ? '1px solid #FF4D1C40' : '1px solid #1C1C1C',
-                            opacity: isCompleted ? 0.7 : 1
+                            border: isCapstone ? '1px solid #FFD60A60' : isCompleted ? '1px solid #FF4D1C40' : '1px solid #1C1C1C',
+                            opacity: dimmed ? 0.7 : 1
                           }}
                         >
                           {/* Task Type Icon */}
@@ -276,7 +342,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-start justify-between gap-2 mb-1">
                               <h4
-                                className={isCompleted ? 'line-through' : ''}
+                                className={dimmed ? 'line-through' : ''}
                                 style={{
                                   fontFamily: "'Cabinet Grotesk', sans-serif",
                                   fontWeight: 600,
@@ -311,6 +377,28 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                             >
                               {task.description}
                             </p>
+                            {isCapstone && capstone && (
+                              <div
+                                className="mb-2 p-2.5 rounded-md"
+                                style={{ background: '#1C1C1C', border: '1px solid #2A2A2A' }}
+                              >
+                                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '11px', color: '#DDDDDD', lineHeight: 1.45 }}>
+                                  {capstone.brief}
+                                </p>
+                                <ul className="mt-1.5 space-y-0.5">
+                                  {capstone.deliverables.map((d) => (
+                                    <li key={d} style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '11px', color: '#888888' }}>
+                                      • {d}
+                                    </li>
+                                  ))}
+                                </ul>
+                                {submission && (
+                                  <p className="mt-2" style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '11px', color: '#FFD60A' }}>
+                                    ✓ Terkirim: {submission.title} · masuk ke Skill Portfolio (privat)
+                                  </p>
+                                )}
+                              </div>
+                            )}
                             <div className="flex items-center gap-2">
                               <span
                                 className="px-2 py-0.5 rounded-full text-[10px]"
@@ -324,6 +412,23 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                               >
                                 {taskTypeLabels[task.type]}
                               </span>
+                              {isCapstone ? (
+                                <button
+                                  onClick={() => setSheetOpen(true)}
+                                  disabled={!isCloud}
+                                  title={isCloud ? undefined : "Masuk untuk mengirim karya"}
+                                  className="ml-auto px-3 py-1 rounded-md text-[11px] transition-all active:scale-95 disabled:opacity-50"
+                                  style={{
+                                    fontFamily: "'Cabinet Grotesk', sans-serif",
+                                    fontWeight: 700,
+                                    background: submission ? 'transparent' : '#FFD60A',
+                                    color: submission ? '#FFD60A' : '#0A0A0A',
+                                    border: submission ? '1px solid #FFD60A' : 'none',
+                                  }}
+                                >
+                                  {!isCloud ? "Masuk untuk kirim" : submission ? "Edit Karya" : "Kirim Karya"}
+                                </button>
+                              ) : (
                               <button
                                 onClick={() => handleTaskToggle(task)}
                                 className="ml-auto px-3 py-1 rounded-md text-[11px] transition-all active:scale-95"
@@ -337,6 +442,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                               >
                                 {isCompleted ? "Batal" : "Selesai"}
                               </button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -532,6 +638,13 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
           </div>
         </div>
       </div>
+      <CapstoneSheet
+        open={sheetOpen}
+        careerTrack={careerTrack}
+        existing={submission}
+        onClose={() => setSheetOpen(false)}
+        onSaved={handleCapstoneSaved}
+      />
     </div>
   )
 }

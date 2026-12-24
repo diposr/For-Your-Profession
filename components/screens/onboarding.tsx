@@ -1,10 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { BarChart3, Palette, Megaphone, Users } from "lucide-react"
+import { BarChart3, Palette, Megaphone, Users, Loader2 } from "lucide-react"
 
 interface OnboardingScreenProps {
-  onComplete: (career: string) => void
+  /** May return a promise; reject or return { ok: false } to show an error. */
+  onComplete: (career: string) => void | Promise<void | { ok: boolean; error?: string }>
 }
 
 const careers = [
@@ -40,6 +41,22 @@ const careers = [
 
 export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
   const [selectedCareer, setSelectedCareer] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const handleStart = async () => {
+    if (!selectedCareer || saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      const result = await onComplete(selectedCareer)
+      if (result && !result.ok) setError(result.error ?? "Gagal menyimpan. Coba lagi.")
+    } catch {
+      setError("Gagal menyimpan. Cek koneksi kamu.")
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div 
@@ -143,10 +160,19 @@ export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) 
       </div>
 
       {/* CTA Button */}
+      {error && (
+        <p
+          role="alert"
+          className="mb-3 text-center"
+          style={{ fontFamily: "'Cabinet Grotesk', sans-serif", color: '#FF6B6B', fontSize: '13px' }}
+        >
+          {error}
+        </p>
+      )}
       <button
-        onClick={() => selectedCareer && onComplete(selectedCareer)}
-        disabled={!selectedCareer}
-        className="w-full h-12 transition-all disabled:opacity-50"
+        onClick={handleStart}
+        disabled={!selectedCareer || saving}
+        className="w-full h-12 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
         style={{
           background: '#FF4D1C',
           borderRadius: '12px',
@@ -156,6 +182,7 @@ export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) 
           fontSize: '16px'
         }}
       >
+        {saving && <Loader2 className="w-4 h-4 animate-spin" />}
         Mulai Belajar
       </button>
     </div>

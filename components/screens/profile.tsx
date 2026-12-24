@@ -1,39 +1,65 @@
 "use client"
 
-import { Bookmark, Clock, Settings, Share2, Briefcase, ChevronRight, Video, Award, TrendingUp } from "lucide-react"
-import { getCareerContent } from "@/lib/content"
+import { Bookmark, Clock, Settings, Share2, Briefcase, ChevronRight, Video, Award, TrendingUp, LogOut } from "lucide-react"
+import { useState } from "react"
+import { getCareerContent, getLevel, getBadgeStatus } from "@/lib/content"
+import PortfolioScreen from "@/components/screens/portfolio"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
 
 interface ProfileScreenProps {
   careerTrack: string
+  isFullscreen?: boolean
+  /** Real name from the signed-in user's profile; falls back to a neutral label. */
+  displayName?: string | null
+  /** Present only when signed in with Supabase. */
+  onSignOut?: () => void | Promise<void>
+  /** Called after the user renames themself in the portfolio editor. */
+  onDisplayNameChange?: (name: string) => void
 }
 
-const careerInfo: Record<string, { initials: string; name: string; rank: string }> = {
-  "data-analyst": { initials: "AR", name: "Ahmad Rizki", rank: "Top 12% of Data Analysts" },
-  "ui-ux-designer": { initials: "SP", name: "Sarah Putri", rank: "Top 8% of UI/UX Designers" },
-  "digital-marketing": { initials: "BW", name: "Budi Wijaya", rank: "Top 15% of Digital Marketers" },
-  "product-manager": { initials: "DM", name: "Dewi Maharani", rank: "Top 10% of Product Managers" },
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  const letters = parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0]?.slice(0, 2) ?? ""
+  return letters.toUpperCase() || "?"
 }
 
-export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
+export default function ProfileScreen({ careerTrack, displayName, onSignOut, onDisplayNameChange }: ProfileScreenProps) {
+  const [view, setView] = useState<"main" | "portfolio">("main")
+  const [portfolioNotice, setPortfolioNotice] = useState(false)
+  const signedIn = Boolean(onSignOut)
   const content = getCareerContent(careerTrack)
-  const { progress, isHydrated, getStats } = useQuestProgress()
+  const { totalXP, isHydrated, getStats } = useQuestProgress()
   const stats = getStats(careerTrack)
-  const info = careerInfo[careerTrack] || careerInfo["data-analyst"]
-
-  const earnedBadges = content.badges.filter((b) => b.earned)
-  const totalXP = isHydrated ? progress.totalXP : 847
+  const name = displayName?.trim() || "Pelajar FYP"
+  const initials = initialsOf(name)
+  const { level, toNext } = getLevel(totalXP)
+  const badges = getBadgeStatus(careerTrack, stats.completedDays)
+  const earnedBadges = badges.filter((b) => b.earned)
+  /** Show a dash until localStorage has loaded, never a made-up number. */
+  const v = (value: string | number) => (isHydrated ? value : "–")
 
   const menuItems = [
     { id: "creator", label: "Become a Creator", icon: <Video className="w-5 h-5" color="#FF8C42" />, badge: "NEW" },
-    { id: "portfolio", label: "Skill Portfolio", icon: <Briefcase className="w-5 h-5" color="#FF8C42" /> },
+    {
+      id: "portfolio",
+      label: "Skill Portfolio",
+      icon: <Briefcase className="w-5 h-5" color="#FF8C42" />,
+      onClick: () => (signedIn ? setView("portfolio") : setPortfolioNotice(true)),
+    },
     { id: "badges", label: "Badge Collection", icon: <Award className="w-5 h-5" color="#FF8C42" />, badge: earnedBadges.length.toString() },
     { id: "jobs", label: "Job Portal", icon: <Briefcase className="w-5 h-5" color="#FF8C42" /> },
     { id: "bookmarks", label: "Bookmarks", icon: <Bookmark className="w-5 h-5" color="#FF8C42" /> },
     { id: "history", label: "Riwayat Belajar", icon: <Clock className="w-5 h-5" color="#FF8C42" /> },
     { id: "settings", label: "Pengaturan", icon: <Settings className="w-5 h-5" color="#FF8C42" /> },
     { id: "share", label: "Bagikan Profil", icon: <Share2 className="w-5 h-5" color="#FF8C42" /> },
-  ]
+    ...(onSignOut
+      ? [{ id: "sign-out", label: "Keluar", icon: <LogOut className="w-5 h-5" color="#FF8C42" />, onClick: onSignOut }]
+      : []),
+  ] as { id: string; label: string; icon: React.ReactNode; badge?: string; onClick?: () => void | Promise<void> }[]
+
+  if (view === "portfolio") {
+    return <PortfolioScreen onBack={() => setView("main")} onDisplayNameChange={onDisplayNameChange} />
+  }
 
   return (
     <div
@@ -54,7 +80,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               color: '#FFFFFF'
             }}
           >
-            {info.initials}
+            {initials}
           </span>
           <div
             className="absolute -bottom-2 px-2 py-0.5 rounded-full text-xs"
@@ -66,7 +92,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               border: '2px solid #0A0A0A'
             }}
           >
-            Lv. 3
+            Lv. {v(level)}
           </div>
         </div>
 
@@ -80,7 +106,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               letterSpacing: '-0.02em'
             }}
           >
-            {info.name}
+            {name}
           </h1>
           <span
             className="px-3 py-1 rounded-full text-xs uppercase"
@@ -105,7 +131,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
                 fontWeight: 500
               }}
             >
-              {info.rank}
+              {v(`${stats.completedDays}/${stats.totalDays}`)} hari quest selesai
             </p>
           </div>
         </div>
@@ -130,7 +156,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               textTransform: 'uppercase'
             }}
           >
-            Career Score
+            Total XP
           </span>
           <span
             style={{
@@ -140,7 +166,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               fontWeight: 600
             }}
           >
-            {info.rank}
+            {isHydrated ? `Level ${level} · ${toNext} XP lagi` : "–"}
           </span>
         </div>
         <div className="flex items-baseline gap-1">
@@ -153,7 +179,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               letterSpacing: '-0.02em'
             }}
           >
-            {totalXP.toLocaleString()}
+            {v(totalXP.toLocaleString())}
           </span>
           <span
             style={{
@@ -182,7 +208,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               fontWeight: 500
             }}
           >
-            Hari Belajar
+            Hari Selesai
           </span>
           <span
             style={{
@@ -192,7 +218,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               fontWeight: 700
             }}
           >
-            {isHydrated ? progress.currentStreak : 7}
+            {v(`${stats.completedDays}/${stats.totalDays}`)}
           </span>
         </div>
 
@@ -208,7 +234,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               fontWeight: 500
             }}
           >
-            Skill Dikuasai
+            Tugas Selesai
           </span>
           <span
             style={{
@@ -218,7 +244,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               fontWeight: 700
             }}
           >
-            {content.topSkills.length}
+            {v(stats.completedCount)}
           </span>
         </div>
 
@@ -234,7 +260,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               fontWeight: 500
             }}
           >
-            Job Match
+            Badge
           </span>
           <span
             style={{
@@ -244,7 +270,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               fontWeight: 700
             }}
           >
-            {isHydrated ? stats.completedDays : 3}
+            {v(earnedBadges.length)}
           </span>
         </div>
       </div>
@@ -269,13 +295,14 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               color: '#888888'
             }}
           >
-            {earnedBadges.length}/{content.badges.length}
+            {earnedBadges.length}/{badges.length}
           </span>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-2">
-          {content.badges.map((badge) => (
+          {badges.map((badge) => (
             <div
               key={badge.id}
+              title={badge.earned ? undefined : `Selesaikan ${badge.daysRequired} hari quest`}
               className="flex-shrink-0 flex flex-col items-center gap-1.5 p-3 rounded-xl"
               style={{
                 background: badge.earned ? '#1C1C1C' : '#0F0F0F',
@@ -305,6 +332,11 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
               >
                 {badge.name}
               </p>
+              {!badge.earned && (
+                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '9px', color: '#888888' }}>
+                  {badge.daysRequired} hari
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -321,7 +353,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
             color: '#FAFAFA'
           }}
         >
-          Top Skills
+          Skill di Jalur Ini
         </h2>
         <div className="flex flex-wrap gap-2">
           {content.topSkills.map((skill, i) => (
@@ -342,6 +374,16 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
         </div>
       </div>
 
+      {portfolioNotice && (
+        <p
+          role="status"
+          className="mb-3 px-3 py-2 rounded-lg"
+          style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#FFD60A', background: '#FFD60A15', border: '1px solid #FFD60A40' }}
+        >
+          Skill Portfolio butuh akun supaya karyamu tersimpan dan bisa dibagikan. Masuk atau daftar dulu.
+        </p>
+      )}
+
       {/* Menu List */}
       <div
         className="flex flex-col overflow-hidden"
@@ -353,6 +395,7 @@ export default function ProfileScreen({ careerTrack }: ProfileScreenProps) {
         {menuItems.map((item, index) => (
           <button
             key={item.id}
+            onClick={item.onClick}
             className="flex items-center justify-between transition-colors active:bg-[#2A2A2A]"
             style={{
               padding: '14px 16px',

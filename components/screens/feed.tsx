@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback } from "react"
 import { Play, Bookmark, Share2, SkipForward, Flame, ChevronUp, Check, BookOpen, Sparkles } from "lucide-react"
-import { getCareerContent, FeedItem } from "@/lib/content"
+import { getCareerContent, getLevel, FeedItem } from "@/lib/content"
+import { useQuestProgress } from "@/hooks/use-quest-progress"
 
 interface FeedScreenProps {
   careerTrack: string
@@ -23,6 +24,8 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const content = getCareerContent(careerTrack)
+  const { totalXP, isHydrated } = useQuestProgress()
+  const { level } = getLevel(totalXP)
   const filteredItems = filter === "verified"
     ? content.feed.filter((item) => item.isVerified)
     : content.feed
@@ -210,7 +213,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
                   color: '#FFD60A'
                 }}
               >
-                Level 3
+                {isHydrated ? `Level ${level}` : "Level –"}
               </span>
             </div>
           </div>
@@ -333,21 +336,6 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
             background: 'linear-gradient(transparent, #0A0A0A)'
           }}
         >
-          {/* Streak Indicator */}
-          <div className="flex items-center gap-1.5 mb-2">
-            <Flame className="w-4 h-4 text-[#FF4D1C]" fill="currentColor" />
-            <span
-              style={{
-                fontFamily: "'Cabinet Grotesk', sans-serif",
-                fontWeight: 600,
-                fontSize: '12px',
-                color: '#FF4D1C'
-              }}
-            >
-              7 hari streak
-            </span>
-          </div>
-
           {/* Content Title */}
           <h3
             style={{

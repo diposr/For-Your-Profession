@@ -17,11 +17,11 @@ export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
   ]
 
   return (
-    <nav 
-      className="px-4 py-2 safe-area-inset-bottom"
-      style={{ 
-        background: '#0A0A0A', 
-        borderTop: '0.5px solid #2A2A2A' 
+    <nav
+      className="px-4 py-2 safe-area-inset-bottom flex-shrink-0"
+      style={{
+        background: '#0A0A0A',
+        borderTop: '0.5px solid #2A2A2A'
       }}
     >
       <div className="flex items-center justify-around">

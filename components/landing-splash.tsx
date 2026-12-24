@@ -32,7 +32,7 @@ export default function LandingSplash() {
             lineHeight: '1.5',
           }}
         >
-          Turn Doom Scrolling into<br />Career Capital
+          Scroll Smarter, Learn Faster
         </p>
 
         {/* Accent line */}

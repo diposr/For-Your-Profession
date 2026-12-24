@@ -7,7 +7,7 @@ import LandingSplashController from '@/components/landing-splash-controller'
 export const metadata: Metadata = {
   metadataBase: new URL('https://for-your-profession.vercel.app'),
   title: 'FYP — For Your Profession',
-  description: 'Turn Doom Scrolling into Career Capital. The FYP app transforms your feed into professional development with career tracks, quests, and progress tracking.',
+  description: 'Scroll Smarter, Learn Faster. FYP turns your social feed into professional development with career tracks, quests, and progress tracking.',
   generator: 'v0.app',
   icons: {
     icon: [
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'FYP — For Your Profession',
-    description: 'Turn Doom Scrolling into Career Capital. Transform your feed into professional growth.',
+    description: 'Scroll Smarter, Learn Faster. Transform your feed into professional growth.',
     type: 'website',
     url: 'https://for-your-profession.vercel.app',
     images: [
@@ -36,14 +36,14 @@ export const metadata: Metadata = {
         url: '/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'FYP — Turn Doom Scrolling into Career Capital',
+        alt: 'FYP — Scroll Smarter, Learn Faster',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'FYP — For Your Profession',
-    description: 'Turn Doom Scrolling into Career Capital',
+    description: 'Scroll Smarter, Learn Faster',
     images: ['/og-image.png'],
   },
 }

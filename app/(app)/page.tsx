@@ -2,6 +2,10 @@
 
 import { useAppState } from "@/hooks/use-app-state"
 import { useDemoMode } from "@/hooks/use-demo-mode"
+import { useAuth } from "@/hooks/use-auth"
+import { QuestProgressProvider } from "@/hooks/use-quest-progress"
+import { updateCareerTrack } from "@/app/actions/profile"
+import AuthScreen from "@/components/screens/auth"
 import OnboardingScreen from "@/components/screens/onboarding"
 import FeedScreen from "@/components/screens/feed"
 import QuestScreen from "@/components/screens/quest"
@@ -102,29 +106,55 @@ function DemoOverlay({
  * 1. Hydration Guard - Ensures client-side state is ready
  * 2. Onboarding - Career track selection
  * 3. Main Dashboard - Tab-based navigation between Feed, Quest, and Profile
- * Fully persistent with localStorage and production-ready
+ * Signed-in users are stored in Supabase; without Supabase env vars
+ * (or in ?demo=1) the app falls back to localStorage only.
  */
 export default function FYPApp() {
   const appState = useAppState()
   const demo = useDemoMode()
+  const auth = useAuth()
+
+  // Cloud mode = Supabase configured and not running the ?demo=1 tour.
+  // Otherwise the app keeps its original local-only (localStorage) behaviour.
+  const cloud = !demo.isDemo && auth.status !== "disabled"
 
   // In demo mode, override real state. Real state is left untouched.
   const activeTab = demo.isDemo ? demo.activeTab : appState.activeTab
-  const hasOnboarded = demo.isDemo ? true : appState.hasOnboarded
+  const hasOnboarded = demo.isDemo
+    ? true
+    : cloud
+      ? Boolean(auth.profile?.careerTrack)
+      : appState.hasOnboarded
   const selectedCareer = demo.isDemo
     ? demo.selectedCareer
-    : appState.selectedCareer
+    : cloud
+      ? auth.profile?.careerTrack ?? null
+      : appState.selectedCareer
   const setActiveTab = demo.isDemo
     ? () => {
         /* no-op: demo mode drives tab changes via its own timer */
       }
     : appState.setActiveTab
-  const completeOnboarding = demo.isDemo
-    ? () => {
-        /* no-op: demo mode pre-onboards via demo.selectedCareer */
+  const completeOnboarding = async (career: string) => {
+    if (demo.isDemo) return // demo mode pre-onboards via demo.selectedCareer
+    if (cloud) {
+      const result = await updateCareerTrack(career)
+      if (!result.ok) return result
+      auth.setCareerTrack(career)
+    }
+    appState.completeOnboarding(career)
+    return { ok: true }
+  }
+  const isHydrated = demo.isDemo
+    ? true
+    : appState.isHydrated && auth.status !== "loading"
+
+  const signOut = cloud
+    ? async () => {
+        await auth.signOut()
+        appState.resetAppState()
       }
-    : appState.completeOnboarding
-  const isHydrated = demo.isDemo ? true : appState.isHydrated
+    : undefined
 
   // ==============================
   // 1. HYDRATION GUARD - Loading State
@@ -167,11 +197,18 @@ export default function FYPApp() {
   }
 
   // ==============================
-  // 2. ONBOARDING FLOW
+  // 2. SIGN-IN + ONBOARDING FLOW
   // ==============================
-  // On mobile (<md): render fullscreen — OnboardingScreen already uses min-h-screen + w-full.
+  // On mobile (<md): render fullscreen — the screens already use min-h-screen + w-full.
   // On desktop (>=md): wrap in a centered 390x844 phone frame for a prototype demo look.
-  if (!hasOnboarded) {
+  const preDashboardScreen =
+    cloud && auth.status === "signed-out" ? (
+      <AuthScreen />
+    ) : !hasOnboarded ? (
+      <OnboardingScreen onComplete={completeOnboarding} />
+    ) : null
+
+  if (preDashboardScreen) {
     return (
       <div
         className="min-h-screen w-full md:flex md:items-center md:justify-center md:px-4"
@@ -179,7 +216,7 @@ export default function FYPApp() {
       >
         {/* Desktop-only centered Mobile Frame */}
         <div
-          className="hidden md:block w-full max-w-sm shadow-2xl overflow-hidden"
+          className="hidden md:block w-full max-w-sm shadow-2xl overflow-y-auto scrollbar-hide"
           style={{
             width: '390px',
             height: '844px',
@@ -189,12 +226,12 @@ export default function FYPApp() {
             background: '#0A0A0A',
           }}
         >
-          <OnboardingScreen onComplete={completeOnboarding} />
+          {preDashboardScreen}
         </div>
 
         {/* Mobile: fullscreen, no frame */}
         <div className="md:hidden w-full min-h-screen">
-          <OnboardingScreen onComplete={completeOnboarding} />
+          {preDashboardScreen}
         </div>
       </div>
     )
@@ -204,7 +241,10 @@ export default function FYPApp() {
   // 3. MAIN DASHBOARD - Tab-Based Navigation
   // ==============================
   // Same responsive strategy as onboarding.
+  // Progress is stored per account when signed in, else in localStorage.
+  const progressOwner = cloud ? auth.user?.id ?? null : null
   return (
+    <QuestProgressProvider key={progressOwner ?? "local"} userId={progressOwner}>
     <div
       className="min-h-screen w-full md:flex md:items-center md:justify-center md:px-4 md:py-8"
       style={{ background: '#0A0A0A' }}
@@ -243,7 +283,7 @@ export default function FYPApp() {
 
           {/* Profile Tab */}
           {activeTab === "profile" && (
-            <ProfileScreen careerTrack={selectedCareer!} isFullscreen={false} />
+            <ProfileScreen careerTrack={selectedCareer!} isFullscreen={false} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
           )}
         </main>
 
@@ -266,7 +306,7 @@ export default function FYPApp() {
 
           {/* Profile Tab */}
           {activeTab === "profile" && (
-            <ProfileScreen careerTrack={selectedCareer!} isFullscreen />
+            <ProfileScreen careerTrack={selectedCareer!} isFullscreen displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
           )}
         </main>
 
@@ -274,5 +314,6 @@ export default function FYPApp() {
         <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
       </div>
     </div>
+    </QuestProgressProvider>
   )
 }

@@ -1,70 +1,155 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
-import { UserProgress, DEFAULT_PROGRESS, getCareerContent } from "@/lib/content"
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
+import { UserProgress, DEFAULT_PROGRESS, getCareerContent, computeXP } from "@/lib/content"
+import { createClient } from "@/lib/supabase/client"
 
 const STORAGE_KEY = "fyp-quest-progress"
 
 /**
- * Hook for managing quest completion state with localStorage persistence.
- * Tracks completed tasks, XP, and current streak.
+ * Quest completion state.
+ *
+ * - Signed in (userId set): completions live in Supabase `task_completions`.
+ *   Changes are applied optimistically and rolled back if the write fails.
+ *   localStorage is not touched, so accounts on one device never mix.
+ * - Local mode (userId null: no Supabase env vars, or ?demo=1): localStorage.
+ *
+ * XP and stats are always derived from completedTasks (see computeXP).
  */
-export function useQuestProgress() {
+function useQuestProgressState(userId: string | null) {
+  const cloud = userId !== null
   const [progress, setProgress] = useState<UserProgress>(DEFAULT_PROGRESS)
   const [isHydrated, setIsHydrated] = useState(false)
+  const [syncError, setSyncError] = useState<string | null>(null)
+  // Serialises writes per task so a quick complete → undo lands in order.
+  const pending = useRef(new Map<string, Promise<void>>())
 
-  // Load progress from localStorage on mount
+  // ---- Load ------------------------------------------------------------
   useEffect(() => {
+    let cancelled = false
+
+    if (cloud) {
+      createClient()
+        .from("task_completions")
+        .select("task_id")
+        .eq("user_id", userId)
+        .then(({ data, error }) => {
+          if (cancelled) return
+          if (error) {
+            console.error("[FYP] Failed to load quest progress:", error.message)
+            setSyncError("Gagal memuat progres. Coba muat ulang halaman.")
+          } else {
+            setProgress({
+              ...DEFAULT_PROGRESS,
+              completedTasks: (data ?? []).map((row: { task_id: string }) => row.task_id),
+            })
+          }
+          setIsHydrated(true)
+        })
+      return () => {
+        cancelled = true
+      }
+    }
+
     try {
       const stored = localStorage.getItem(STORAGE_KEY)
       if (stored) {
-        const parsed = JSON.parse(stored)
-        setProgress(parsed)
+        const parsed: unknown = JSON.parse(stored)
+        const tasks = (parsed as Partial<UserProgress> | null)?.completedTasks
+        if (Array.isArray(tasks) && tasks.every((t) => typeof t === "string")) {
+          setProgress({ ...DEFAULT_PROGRESS, ...(parsed as Partial<UserProgress>), completedTasks: tasks })
+        } else {
+          console.warn("[FYP] Stored quest progress failed validation, using defaults")
+        }
       }
     } catch (error) {
       console.error("Failed to load quest progress:", error)
     }
     setIsHydrated(true)
-  }, [])
+  }, [cloud, userId])
 
-  // Persist progress whenever it changes
+  // ---- Local persistence -------------------------------------------------
   useEffect(() => {
-    if (isHydrated) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(progress))
-      } catch (error) {
-        console.error("Failed to save quest progress:", error)
-      }
+    if (cloud || !isHydrated) return
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress))
+    } catch (error) {
+      console.error("Failed to save quest progress:", error)
     }
-  }, [progress, isHydrated])
+  }, [cloud, progress, isHydrated])
 
-  const completeTask = useCallback((taskId: string, xpReward: number, careerTrack: string) => {
+  // ---- Mutations ---------------------------------------------------------
+  const setTaskDone = useCallback((taskId: string, done: boolean) => {
     setProgress((prev) => {
-      // Don't award XP twice for same task
-      if (prev.completedTasks.includes(taskId)) {
-        return prev
-      }
+      const has = prev.completedTasks.includes(taskId)
+      if (has === done) return prev
       return {
         ...prev,
-        completedTasks: [...prev.completedTasks, taskId],
-        totalXP: prev.totalXP + xpReward,
-        lastActiveDate: new Date().toISOString().split("T")[0],
+        completedTasks: done
+          ? [...prev.completedTasks, taskId]
+          : prev.completedTasks.filter((id) => id !== taskId),
+        lastActiveDate: done ? new Date().toISOString().split("T")[0] : prev.lastActiveDate,
       }
     })
   }, [])
 
-  const uncompleteTask = useCallback((taskId: string, xpReward: number) => {
-    setProgress((prev) => {
-      if (!prev.completedTasks.includes(taskId)) {
-        return prev
-      }
-      return {
-        ...prev,
-        completedTasks: prev.completedTasks.filter((id) => id !== taskId),
-        totalXP: Math.max(0, prev.totalXP - xpReward),
-      }
-    })
-  }, [])
+  const syncTask = useCallback(
+    (taskId: string, done: boolean) => {
+      if (!cloud) return
+      const previous = pending.current.get(taskId) ?? Promise.resolve()
+      const next = previous.then(async () => {
+        const table = createClient().from("task_completions")
+        const { error } = done
+          ? await table.upsert(
+              { user_id: userId, task_id: taskId },
+              { onConflict: "user_id,task_id", ignoreDuplicates: true }
+            )
+          : await table.delete().eq("user_id", userId).eq("task_id", taskId)
+        if (error) {
+          console.error("[FYP] Failed to save task:", error.message)
+          setTaskDone(taskId, !done) // roll back the optimistic change
+          setSyncError("Gagal menyimpan progres. Cek koneksi lalu coba lagi.")
+        }
+      })
+      pending.current.set(taskId, next)
+      next.finally(() => {
+        if (pending.current.get(taskId) === next) pending.current.delete(taskId)
+      })
+    },
+    [cloud, userId, setTaskDone]
+  )
+
+  // Signature kept for existing callers; xpReward/careerTrack are no longer
+  // needed because XP is derived from completedTasks.
+  const completeTask = useCallback(
+    (taskId: string, _xpReward?: number, _careerTrack?: string) => {
+      if (progress.completedTasks.includes(taskId)) return
+      setSyncError(null)
+      setTaskDone(taskId, true)
+      syncTask(taskId, true)
+    },
+    [progress.completedTasks, setTaskDone, syncTask]
+  )
+
+  const uncompleteTask = useCallback(
+    (taskId: string, _xpReward?: number) => {
+      if (!progress.completedTasks.includes(taskId)) return
+      setSyncError(null)
+      setTaskDone(taskId, false)
+      syncTask(taskId, false)
+    },
+    [progress.completedTasks, setTaskDone, syncTask]
+  )
 
   const isTaskCompleted = useCallback(
     (taskId: string) => progress.completedTasks.includes(taskId),
@@ -73,24 +158,20 @@ export function useQuestProgress() {
 
   const resetProgress = useCallback(() => {
     setProgress(DEFAULT_PROGRESS)
-    localStorage.removeItem(STORAGE_KEY)
-  }, [])
+    if (!cloud) localStorage.removeItem(STORAGE_KEY)
+  }, [cloud])
 
-  // Get completion stats for a career track
   const getStats = useCallback(
     (careerTrack: string) => {
       const content = getCareerContent(careerTrack)
-      const allTaskIds = content.weeklyQuest.days.flatMap((day) =>
-        day.tasks.map((t) => t.id)
-      )
+      const allTaskIds = content.weeklyQuest.days.flatMap((day) => day.tasks.map((t) => t.id))
       const completedCount = allTaskIds.filter((id) => progress.completedTasks.includes(id)).length
-      const totalTasks = allTaskIds.length
       const completedDays = content.weeklyQuest.days.filter((day) =>
         day.tasks.every((t) => progress.completedTasks.includes(t.id))
       ).length
       return {
         completedCount,
-        totalTasks,
+        totalTasks: allTaskIds.length,
         completedDays,
         totalDays: content.weeklyQuest.days.length,
       }
@@ -98,13 +179,44 @@ export function useQuestProgress() {
     [progress.completedTasks]
   )
 
+  const totalXP = useMemo(() => computeXP(progress.completedTasks), [progress.completedTasks])
+
   return {
     progress,
+    totalXP,
     isHydrated,
+    isCloud: cloud,
+    syncError,
+    clearSyncError: () => setSyncError(null),
     completeTask,
     uncompleteTask,
     isTaskCompleted,
     resetProgress,
     getStats,
   }
+}
+
+type QuestProgress = ReturnType<typeof useQuestProgressState>
+
+const QuestProgressContext = createContext<QuestProgress | null>(null)
+
+/**
+ * One shared progress store for Feed, Quest and Profile, so switching tabs
+ * doesn't refetch. Key it by userId so a different account starts fresh.
+ */
+export function QuestProgressProvider({
+  userId,
+  children,
+}: {
+  userId: string | null
+  children: ReactNode
+}) {
+  const value = useQuestProgressState(userId)
+  return createElement(QuestProgressContext.Provider, { value }, children)
+}
+
+export function useQuestProgress(): QuestProgress {
+  const ctx = useContext(QuestProgressContext)
+  if (!ctx) throw new Error("useQuestProgress must be used inside <QuestProgressProvider>")
+  return ctx
 }

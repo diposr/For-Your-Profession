@@ -2,7 +2,7 @@
  * Content data for FYP — realistic, hand-crafted content per career track.
  * Feeds contain a mix of short-form videos (real YouTube IDs), articles, and skill cards.
  * Quests are structured as a 7-day learning streak with 3-4 daily tasks.
- * Badges reflect skills earned from completed quests.
+ * Badges unlock from real quest progress (see getBadgeStatus).
  */
 
 export type ContentType = "video" | "article" | "skill"
@@ -41,8 +41,6 @@ export interface SkillBadge {
   id: string
   name: string
   icon: string
-  earned: boolean
-  date?: string
 }
 
 export interface CareerContent {
@@ -220,11 +218,11 @@ const dataAnalystContent: CareerContent = {
     ],
   },
   badges: [
-    { id: "da-b1", name: "SQL Novice", icon: "🎯", earned: true, date: "2026-05-28" },
-    { id: "da-b2", name: "Data Storyteller", icon: "📊", earned: true, date: "2026-05-30" },
-    { id: "da-b3", name: "Query Master", icon: "⚡", earned: true, date: "2026-06-01" },
-    { id: "da-b4", name: "Insight Hunter", icon: "🔍", earned: false },
-    { id: "da-b5", name: "Pipeline Builder", icon: "🏗️", earned: false },
+    { id: "da-b1", name: "SQL Novice", icon: "🎯" },
+    { id: "da-b2", name: "Data Storyteller", icon: "📊" },
+    { id: "da-b3", name: "Query Master", icon: "⚡" },
+    { id: "da-b4", name: "Insight Hunter", icon: "🔍" },
+    { id: "da-b5", name: "Pipeline Builder", icon: "🏗️" },
   ],
 }
 
@@ -382,20 +380,20 @@ const uiUxDesignerContent: CareerContent = {
       {
         day: 7,
         dayLabel: "Day 7",
-        title: "Testing & Polish",
+        title: "Capstone Project",
         tasks: [
-          { id: "ux-d7-t1", title: "Conduct usability test", description: "Watch 1 person use your prototype", xpReward: 100, type: "build" },
+          { id: "ux-d7-t1", title: "Usability-tested case study", description: "Test your prototype with 1 person and publish the case study", xpReward: 150, type: "build" },
           { id: "ux-d7-t2", title: "Share on Dribbble or LinkedIn", description: "Post your case study with #FYPChallenge", xpReward: 80, type: "share" },
         ],
       },
     ],
   },
   badges: [
-    { id: "ux-b1", name: "Figma Wizard", icon: "🎨", earned: true, date: "2026-05-29" },
-    { id: "ux-b2", name: "User Advocate", icon: "👥", earned: true, date: "2026-05-31" },
-    { id: "ux-b3", name: "Wireframe Pro", icon: "📐", earned: true, date: "2026-06-02" },
-    { id: "ux-b4", name: "System Builder", icon: "🧩", earned: false },
-    { id: "ux-b5", name: "Pixel Perfect", icon: "✨", earned: false },
+    { id: "ux-b1", name: "Figma Wizard", icon: "🎨" },
+    { id: "ux-b2", name: "User Advocate", icon: "👥" },
+    { id: "ux-b3", name: "Wireframe Pro", icon: "📐" },
+    { id: "ux-b4", name: "System Builder", icon: "🧩" },
+    { id: "ux-b5", name: "Pixel Perfect", icon: "✨" },
   ],
 }
 
@@ -553,20 +551,20 @@ const digitalMarketingContent: CareerContent = {
       {
         day: 7,
         dayLabel: "Day 7",
-        title: "Report & Share",
+        title: "Capstone Project",
         tasks: [
-          { id: "dm-d7-t1", title: "Create campaign report", description: "Key metrics, insights, and next steps", xpReward: 100, type: "build" },
+          { id: "dm-d7-t1", title: "Campaign plan & report", description: "A complete campaign plan with metrics and next steps", xpReward: 150, type: "build" },
           { id: "dm-d7-t2", title: "Share on LinkedIn", description: "Post your campaign results with #FYPChallenge", xpReward: 80, type: "share" },
         ],
       },
     ],
   },
   badges: [
-    { id: "dm-b1", name: "Ad Strategist", icon: "🎯", earned: true, date: "2026-05-27" },
-    { id: "dm-b2", name: "Content Creator", icon: "✍️", earned: true, date: "2026-05-30" },
-    { id: "dm-b3", name: "Analytics Pro", icon: "📈", earned: true, date: "2026-06-01" },
-    { id: "dm-b4", name: "Growth Hacker", icon: "🚀", earned: false },
-    { id: "dm-b5", name: "Brand Builder", icon: "💎", earned: false },
+    { id: "dm-b1", name: "Ad Strategist", icon: "🎯" },
+    { id: "dm-b2", name: "Content Creator", icon: "✍️" },
+    { id: "dm-b3", name: "Analytics Pro", icon: "📈" },
+    { id: "dm-b4", name: "Growth Hacker", icon: "🚀" },
+    { id: "dm-b5", name: "Brand Builder", icon: "💎" },
   ],
 }
 
@@ -724,21 +722,21 @@ const productManagerContent: CareerContent = {
       {
         day: 7,
         dayLabel: "Day 7",
-        title: "Launch & Learn",
+        title: "Capstone Project",
         tasks: [
           { id: "pm-d7-t1", title: "Ship to 10% of users", description: "Start with a small rollout", xpReward: 100, type: "build" },
-          { id: "pm-d7-t2", title: "Write launch retrospective", description: "What worked, what didn't, what's next", xpReward: 80, type: "build" },
+          { id: "pm-d7-t2", title: "Product case study", description: "PRD, wireframes, metrics and a launch retrospective in one doc", xpReward: 150, type: "build" },
           { id: "pm-d7-t3", title: "Share on LinkedIn", description: "Post your shipping story with #FYPChallenge", xpReward: 80, type: "share" },
         ],
       },
     ],
   },
   badges: [
-    { id: "pm-b1", name: "Product Strategist", icon: "🧠", earned: true, date: "2026-05-28" },
-    { id: "pm-b2", name: "User Champion", icon: "❤️", earned: true, date: "2026-05-31" },
-    { id: "pm-b3", name: "Shipper", icon: "🚀", earned: true, date: "2026-06-02" },
-    { id: "pm-b4", name: "Data-Driven", icon: "📊", earned: false },
-    { id: "pm-b5", name: "Storyteller", icon: "📖", earned: false },
+    { id: "pm-b1", name: "Product Strategist", icon: "🧠" },
+    { id: "pm-b2", name: "User Champion", icon: "❤️" },
+    { id: "pm-b3", name: "Shipper", icon: "🚀" },
+    { id: "pm-b4", name: "Data-Driven", icon: "📊" },
+    { id: "pm-b5", name: "Storyteller", icon: "📖" },
   ],
 }
 
@@ -752,8 +750,88 @@ export const CAREER_CONTENT: Record<string, CareerContent> = {
   "product-manager": productManagerContent,
 }
 
+/** Valid career track IDs. Keep in sync with the check constraints in supabase/migrations. */
+export const CAREER_TRACK_IDS = [
+  "data-analyst",
+  "ui-ux-designer",
+  "digital-marketing",
+  "product-manager",
+] as const
+export type CareerTrackId = (typeof CAREER_TRACK_IDS)[number]
+
 export function getCareerContent(careerTrack: string): CareerContent {
   return CAREER_CONTENT[careerTrack] || dataAnalystContent
+}
+
+// ============================================================
+// CAPSTONE BRIEFS — the Day 7 "build" task whose output becomes a
+// Skill Portfolio entry. Task IDs are stored in Supabase; don't rename them.
+// ============================================================
+export interface CapstoneBrief {
+  taskId: string
+  title: string
+  brief: string
+  deliverables: string[]
+  evidenceHint: string
+}
+
+export const CAPSTONES: Record<CareerTrackId, CapstoneBrief> = {
+  "data-analyst": {
+    taskId: "da-d7-t1",
+    title: "Analisis Dataset E-commerce",
+    brief:
+      "Pilih dataset e-commerce publik (mis. Kaggle) dan jawab 5 pertanyaan bisnis dengan SQL. Tutup dengan 3 insight dan 1 rekomendasi.",
+    deliverables: [
+      "5 query SQL beserta pertanyaan bisnisnya",
+      "Ringkasan hasil (tabel atau grafik)",
+      "3 insight + 1 rekomendasi bisnis",
+    ],
+    evidenceHint: "Link GitHub, Google Colab/Sheets, atau Tableau Public",
+  },
+  "ui-ux-designer": {
+    taskId: "ux-d7-t1",
+    title: "Case Study Desain yang Diuji Pengguna",
+    brief:
+      "Rapikan prototype dari minggu ini, uji dengan minimal 1 orang, lalu tulis case study singkat: masalah, proses, temuan usability test, dan perbaikannya.",
+    deliverables: [
+      "Prototype interaktif",
+      "Catatan usability test (minimal 1 peserta)",
+      "Case study: masalah → proses → hasil",
+    ],
+    evidenceHint: "Link Figma prototype, Behance, Dribbble, atau Notion",
+  },
+  "digital-marketing": {
+    taskId: "dm-d7-t1",
+    title: "Rencana & Laporan Kampanye",
+    brief:
+      "Susun rencana kampanye digital untuk satu produk atau UMKM: target audiens, channel, materi iklan, anggaran, dan metrik sukses. Jika sempat menjalankan, sertakan hasilnya.",
+    deliverables: [
+      "Persona target + pemilihan channel",
+      "Contoh materi iklan / konten",
+      "Metrik sukses (KPI) dan rencana evaluasi",
+    ],
+    evidenceHint: "Link Google Slides/Docs, Canva, atau Notion",
+  },
+  "product-manager": {
+    taskId: "pm-d7-t2",
+    title: "Product Case Study",
+    brief:
+      "Gabungkan hasil minggu ini menjadi satu dokumen: masalah pengguna, PRD singkat, wireframe alur utama, metrik sukses, dan retrospektif.",
+    deliverables: [
+      "PRD 1 halaman",
+      "Wireframe alur utama",
+      "Metrik sukses + retrospektif",
+    ],
+    evidenceHint: "Link Notion, Google Docs, atau Figma",
+  },
+}
+
+export function getCapstone(careerTrack: string): CapstoneBrief | null {
+  return (CAPSTONES as Record<string, CapstoneBrief>)[careerTrack] ?? null
+}
+
+export function isCapstoneTask(taskId: string): boolean {
+  return Object.values(CAPSTONES).some((c) => c.taskId === taskId)
 }
 
 // ============================================================
@@ -761,14 +839,50 @@ export function getCareerContent(careerTrack: string): CareerContent {
 // ============================================================
 export interface UserProgress {
   completedTasks: string[] // task IDs
+  /** Legacy field, no longer displayed: it was never calculated. */
   currentStreak: number
   lastActiveDate: string // ISO date
+  /** Legacy stored total; the UI uses computeXP(completedTasks) instead. */
   totalXP: number
 }
 
 export const DEFAULT_PROGRESS: UserProgress = {
   completedTasks: [],
-  currentStreak: 7,
+  currentStreak: 0,
   lastActiveDate: new Date().toISOString().split("T")[0],
-  totalXP: 847,
+  totalXP: 0,
+}
+
+// ============================================================
+// DERIVED STATS — everything shown to users is computed from
+// completedTasks, never seeded or hardcoded.
+// ============================================================
+const TASK_XP: Record<string, number> = Object.fromEntries(
+  Object.values(CAREER_CONTENT).flatMap((c) =>
+    c.weeklyQuest.days.flatMap((d) => d.tasks.map((t) => [t.id, t.xpReward] as const))
+  )
+)
+
+/** Total XP earned, summed from completed quest tasks across all tracks. */
+export function computeXP(completedTasks: readonly string[]): number {
+  return completedTasks.reduce((sum, id) => sum + (TASK_XP[id] ?? 0), 0)
+}
+
+export const XP_PER_LEVEL = 250
+
+/** Level 1 at 0 XP, +1 level every XP_PER_LEVEL. */
+export function getLevel(xp: number) {
+  const level = Math.floor(xp / XP_PER_LEVEL) + 1
+  const intoLevel = xp % XP_PER_LEVEL
+  return { level, intoLevel, toNext: XP_PER_LEVEL - intoLevel, progress: intoLevel / XP_PER_LEVEL }
+}
+
+/** Completed quest days needed for each badge, in the track's badge order. */
+const BADGE_DAY_THRESHOLDS = [1, 2, 4, 6, 7]
+
+export function getBadgeStatus(careerTrack: string, completedDays: number) {
+  return getCareerContent(careerTrack).badges.map((badge, i) => {
+    const daysRequired = BADGE_DAY_THRESHOLDS[i] ?? BADGE_DAY_THRESHOLDS[BADGE_DAY_THRESHOLDS.length - 1]
+    return { ...badge, daysRequired, earned: completedDays >= daysRequired }
+  })
 }
