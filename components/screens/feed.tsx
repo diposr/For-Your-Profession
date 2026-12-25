@@ -1,9 +1,12 @@
 "use client"
 
 import { useState, useRef, useEffect, useCallback } from "react"
-import { Play, Bookmark, Share2, SkipForward, Flame, ChevronUp, Check, BookOpen, Sparkles } from "lucide-react"
+import { Play, Bookmark, Share2, SkipForward, ChevronUp, BookOpen, Sparkles } from "lucide-react"
 import { getCareerContent, getLevel, FeedItem } from "@/lib/content"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
+import { getLesson, lessonSeconds } from "@/lib/lessons"
+import LessonPlayer from "@/components/lesson-player"
+import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
 
 interface FeedScreenProps {
   careerTrack: string
@@ -21,7 +24,16 @@ const careerLabels: Record<string, string> = {
 
 export default function FeedScreen({ careerTrack, reserveTop = false }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [filter, setFilter] = useState<"all" | "verified">("all")
+  const [filter, setFilter] = useState<"all" | "lesson">("all")
+  const [playingId, setPlayingId] = useState<string | null>(null)
+
+  // Hold the ?demo=1 auto-tour while a lesson is open.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: playingId !== null }))
+    return () => {
+      window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: false }))
+    }
+  }, [playingId])
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -57,8 +69,9 @@ ${url}`)
   const content = getCareerContent(careerTrack)
   const { totalXP, isHydrated } = useQuestProgress()
   const { level } = getLevel(totalXP)
-  const filteredItems = filter === "verified"
-    ? content.feed.filter((item) => item.isVerified)
+  const lessonCount = content.feed.filter((item) => getLesson(item.id)).length
+  const filteredItems = filter === "lesson"
+    ? content.feed.filter((item) => getLesson(item.id))
     : content.feed
 
   const careerLabel = careerLabels[careerTrack] || "Career Track"
@@ -110,7 +123,7 @@ ${url}`)
   }, [])
 
   // Handle filter change
-  const handleFilterChange = useCallback((newFilter: "all" | "verified") => {
+  const handleFilterChange = useCallback((newFilter: "all" | "lesson") => {
     setFilter(newFilter)
     setCurrentIndex(0)
     scrollToIndex(0)
@@ -151,6 +164,8 @@ ${url}`)
   // Individual Card Component
   const Card = ({ item, index }: { item: FeedItem; index: number }) => {
     const isBookmarked = bookmarkedIds.has(item.id)
+    const lesson = getLesson(item.id)
+    const lessonSec = lesson ? Math.round(lessonSeconds(lesson) / 5) * 5 : 0
 
     return (
       <div
@@ -174,7 +189,7 @@ ${url}`)
         />
 
         {/* Type Icon Watermark */}
-        {item.type !== "video" && (
+        {!lesson && item.type !== "video" && (
           <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none" style={{ opacity: 0.04 }}>
             {item.type === "skill" && <Sparkles className="w-48 h-48" />}
             {item.type === "article" && <BookOpen className="w-48 h-48" />}
@@ -199,20 +214,6 @@ ${url}`)
               {careerLabel}
             </span>
             <div className="flex items-center gap-2">
-              {item.isSponsored && (
-                <span
-                  className="px-3 py-1.5 rounded-full text-xs uppercase"
-                  style={{
-                    fontFamily: "'Cabinet Grotesk', sans-serif",
-                    fontWeight: 500,
-                    background: '#1C1C1C',
-                    border: '1px solid #FF8C42',
-                    color: '#FF8C42'
-                  }}
-                >
-                  SPONSORED
-                </span>
-              )}
               <span
                 className="px-3 py-1.5 rounded-full text-xs"
                 style={{
@@ -248,8 +249,9 @@ ${url}`)
               >
                 Semua ({content.feed.length})
               </button>
+              {lessonCount > 0 && (
               <button
-                onClick={() => handleFilterChange("verified")}
+                onClick={() => handleFilterChange("lesson")}
                 className="rounded-full flex items-center justify-center transition-colors"
                 style={{
                   fontFamily: "'Cabinet Grotesk', sans-serif",
@@ -257,13 +259,14 @@ ${url}`)
                   fontSize: '13px',
                   padding: '0 16px',
                   minHeight: '40px',
-                  background: filter === "verified" ? '#FF4D1C' : 'transparent',
-                  border: `1px solid ${filter === "verified" ? '#FF4D1C' : '#444444'}`,
-                  color: filter === "verified" ? '#FFFFFF' : '#888888'
+                  background: filter === "lesson" ? '#FF4D1C' : 'transparent',
+                  border: `1px solid ${filter === "lesson" ? '#FF4D1C' : '#444444'}`,
+                  color: filter === "lesson" ? '#FFFFFF' : '#888888'
                 }}
               >
-                Verified ({content.feed.filter(i => i.isVerified).length})
+                Micro-lesson ({lessonCount})
               </button>
+              )}
             </div>
           )}
         </div>
@@ -282,7 +285,9 @@ ${url}`)
                 border: `1px solid ${item.type === "skill" ? '#FF4D1C' : '#FFD60A'}40`
               }}
             >
-              {item.type === "skill" ? "✦ SKILL OF THE DAY" : item.type === "video" ? "▶ VIDEO" : "📄 ARTICLE"}
+              {lesson
+                ? `▶ Micro-lesson · ±${lessonSec} dtk`
+                : item.type === "skill" ? "✦ SKILL OF THE DAY" : item.type === "video" ? "▶ VIDEO" : "📄 ARTICLE"}
             </span>
           </div>
 
@@ -301,12 +306,12 @@ ${url}`)
             {item.skillTag}
           </div>
 
-          {/* Play Button for video type */}
-          {item.type === "video" && (
+          {/* Play: opens the micro-lesson; cards without one aren't ready yet */}
+          {(lesson || item.type === "video") && (
             <button
               className="mb-4"
-              aria-label={`Putar video: ${item.title}`}
-              onClick={() => flash("Pemutar video segera hadir")}
+              aria-label={lesson ? `Mulai micro-lesson: ${item.title}` : `Putar video: ${item.title}`}
+              onClick={() => (lesson ? setPlayingId(item.id) : flash("Konten ini segera hadir"))}
               style={{
                 cursor: 'pointer'
               }}
@@ -323,7 +328,7 @@ ${url}`)
           )}
 
           {/* Skill icon for skill type */}
-          {item.type === "skill" && (
+          {!lesson && item.type === "skill" && (
             <div
               className="w-20 h-20 rounded-full flex items-center justify-center mb-4"
               style={{ background: '#FF4D1C20', border: '2px solid #FF4D1C' }}
@@ -333,7 +338,7 @@ ${url}`)
           )}
 
           {/* Article icon for article type */}
-          {item.type === "article" && (
+          {!lesson && item.type === "article" && (
             <div
               className="w-20 h-20 rounded-full flex items-center justify-center mb-4"
               style={{ background: '#FFD60A20', border: '2px solid #FFD60A' }}
@@ -381,17 +386,8 @@ ${url}`)
                 color: '#888888'
               }}
             >
-              {item.duration} · by {item.creator}
+              {lesson ? `${lesson.slides.length} slide · ±${lessonSec} dtk` : "Segera hadir"} · {item.creator}
             </p>
-            {item.isVerified && (
-              <div
-                title="Verified Professional"
-                className="w-3.5 h-3.5 flex items-center justify-center rounded-full mt-0.5"
-                style={{ background: '#FF4D1C' }}
-              >
-                <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />
-              </div>
-            )}
           </div>
 
           {/* Progress Bar */}
@@ -492,6 +488,29 @@ ${url}`)
         background: '#0A0A0A'
       }}
     >
+
+      {playingId && getLesson(playingId) && (() => {
+        const item = filteredItems.find((i) => i.id === playingId) ?? content.feed.find((i) => i.id === playingId)!
+        const idx = filteredItems.findIndex((i) => i.id === playingId)
+        return (
+          <LessonPlayer
+            key={playingId}
+            lesson={getLesson(playingId)!}
+            title={item.title}
+            skillTag={item.skillTag}
+            onClose={() => setPlayingId(null)}
+            reserveTop={reserveTop}
+            onNext={
+              idx >= 0 && idx < filteredItems.length - 1
+                ? () => {
+                    setPlayingId(null)
+                    scrollToIndex(idx + 1)
+                  }
+                : undefined
+            }
+          />
+        )
+      })()}
 
       {notice && (
         <div

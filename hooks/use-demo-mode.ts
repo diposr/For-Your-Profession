@@ -37,6 +37,9 @@ const DEMO_SEQUENCE: Tab[] = ["feed", "quest", "profile"]
  * localStorage, so the normal user experience is completely unaffected
  * when `?demo=1` is absent from the URL.
  */
+/** Dispatch `new CustomEvent(DEMO_PAUSE_EVENT, { detail: true|false })` to pause/resume the tour. */
+export const DEMO_PAUSE_EVENT = "fyp:demo-pause"
+
 export function useDemoMode(): DemoState {
   const [isDemo, setIsDemo] = useState(false)
   const [activeTab, setActiveTab] = useState<Tab>("feed")
@@ -44,6 +47,17 @@ export function useDemoMode(): DemoState {
 
   // Refs to keep the interval stable across re-renders without restarting it
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  // Paused while the viewer is inside something (e.g. a micro-lesson), so the
+  // tour never yanks them to another tab mid-lesson. See DEMO_PAUSE_EVENT.
+  const pausedRef = useRef(false)
+
+  useEffect(() => {
+    const onPause = (e: Event) => {
+      pausedRef.current = Boolean((e as CustomEvent<boolean>).detail)
+    }
+    window.addEventListener(DEMO_PAUSE_EVENT, onPause)
+    return () => window.removeEventListener(DEMO_PAUSE_EVENT, onPause)
+  }, [])
 
   // Detect ?demo=1 on mount. window is guarded because the component is
   // "use client" but Next.js still SSRs the initial paint.
@@ -64,6 +78,7 @@ export function useDemoMode(): DemoState {
 
     intervalRef.current = setInterval(() => {
       setTimeRemaining((prev) => {
+        if (pausedRef.current) return prev
         if (prev > 0.1) {
           // Tick down by 0.1s for a smooth progress bar
           return +(prev - 0.1).toFixed(1)
