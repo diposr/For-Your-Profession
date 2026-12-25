@@ -15,6 +15,7 @@ import FeedScreen from "@/components/screens/feed"
 import QuestScreen from "@/components/screens/quest"
 import ProfileScreen from "@/components/screens/profile"
 import BottomNav from "@/components/bottom-nav"
+import { FullScreenLoader } from "@/components/logo-loader"
 
 /**
  * Demo mode overlay — small floating badge with a progress bar.
@@ -199,40 +200,7 @@ export default function FYPApp() {
   // 1. HYDRATION GUARD - Loading State
   // ==============================
   if (!isHydrated) {
-    return (
-      <div
-        className="min-h-screen w-full flex items-center justify-center"
-        style={{ background: '#0A0A0A' }}
-      >
-        {/* Stylized Loading Spinner */}
-        <div className="flex flex-col items-center gap-4">
-          <div className="relative w-16 h-16">
-            <div
-              className="absolute inset-0 rounded-full animate-spin"
-              style={{
-                background: 'conic-gradient(from 0deg, #FF4D1C 0%, transparent 70%)',
-                border: '2px solid transparent',
-              }}
-            />
-            <div
-              className="absolute inset-1 rounded-full"
-              style={{ background: '#0A0A0A' }}
-            />
-          </div>
-          <p
-            style={{
-              fontFamily: "'Cabinet Grotesk', sans-serif",
-              fontWeight: 500,
-              color: '#FF4D1C',
-              fontSize: '14px',
-              letterSpacing: '0.05em',
-            }}
-          >
-            INITIALIZING
-          </p>
-        </div>
-      </div>
-    )
+    return <FullScreenLoader />
   }
 
   // ==============================

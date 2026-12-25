@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 import LandingSplash from '@/components/landing-splash'
+import { LOADER_IMAGES } from '@/components/logo-loader'
 import LandingSplashController from '@/components/landing-splash-controller'
 
 export const metadata: Metadata = {
@@ -57,6 +58,10 @@ export default function RootLayout({
   return (
     <html lang="id">
       <head>
+        {/* The first-paint splash needs the loader layers right away */}
+        {Object.values(LOADER_IMAGES).map((src) => (
+          <link key={src} rel="preload" as="image" href={src} />
+        ))}
         <link
           href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,700,500,400&display=swap"
           rel="stylesheet"

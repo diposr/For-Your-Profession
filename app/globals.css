@@ -79,3 +79,128 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* ------------------------------------------------------------------
+ * FYP logo loader (components/logo-loader.tsx), one 2.8 s loop:
+ *   0–54%   the white road draws itself up to the flag
+ *   0–78%   the whole mark slowly grows to 108%
+ *   52–78%  the flag shines (lights up, glow, sparkle)
+ *   78–93%  the mark eases back to its normal size
+ *   82–95%  the road fades so the next loop draws it again
+ * ------------------------------------------------------------------ */
+.fyp-loader {
+  display: inline-block;
+  flex-shrink: 0;
+  transform-origin: 50% 55%;
+  animation: fyp-loader-grow 2.8s infinite;
+}
+
+.fyp-loader svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+.fyp-loader__road {
+  animation: fyp-loader-road-fade 2.8s infinite;
+}
+
+/* Road centre line is ~548 units long; 551 hides it completely (round caps included). */
+.fyp-loader__trace {
+  stroke-dasharray: 550 1100;
+  stroke-dashoffset: 551;
+  animation: fyp-loader-draw 2.8s infinite;
+}
+
+.fyp-loader__glow,
+.fyp-loader__spark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.fyp-loader__glow,
+.fyp-loader__lit,
+.fyp-loader__spark {
+  opacity: 0;
+}
+
+.fyp-loader__glow {
+  animation: fyp-loader-glow 2.8s infinite;
+}
+
+.fyp-loader__lit {
+  animation: fyp-loader-lit 2.8s infinite;
+}
+
+.fyp-loader__spark {
+  animation: fyp-loader-spark 2.8s infinite;
+}
+
+.fyp-loader__spark--late {
+  animation-name: fyp-loader-spark-late;
+}
+
+@keyframes fyp-loader-draw {
+  0%        { stroke-dashoffset: 551; animation-timing-function: cubic-bezier(0.45, 0.05, 0.4, 1); }
+  54%, 100% { stroke-dashoffset: 0; }
+}
+
+@keyframes fyp-loader-grow {
+  0%        { transform: scale(1); animation-timing-function: cubic-bezier(0.3, 0.1, 0.4, 1); }
+  78%       { transform: scale(1.08); animation-timing-function: cubic-bezier(0.55, 0, 0.35, 1); }
+  93%, 100% { transform: scale(1); }
+}
+
+@keyframes fyp-loader-road-fade {
+  0%, 82%   { opacity: 1; }
+  95%, 100% { opacity: 0; }
+}
+
+@keyframes fyp-loader-glow {
+  0%, 52%   { opacity: 0; transform: scale(0.55); animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1); }
+  63%       { opacity: 1; transform: scale(1); animation-timing-function: ease-in; }
+  78%, 100% { opacity: 0; transform: scale(1.12); }
+}
+
+@keyframes fyp-loader-lit {
+  0%, 53%   { opacity: 0; }
+  60%, 68%  { opacity: 0.95; }
+  78%, 100% { opacity: 0; }
+}
+
+@keyframes fyp-loader-spark {
+  0%, 56%   { opacity: 0; transform: scale(0) rotate(-45deg); animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1.2); }
+  65%       { opacity: 1; transform: scale(1) rotate(0deg); animation-timing-function: ease-in; }
+  77%, 100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
+}
+
+@keyframes fyp-loader-spark-late {
+  0%, 60%   { opacity: 0; transform: scale(0) rotate(-45deg); animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1.2); }
+  68%       { opacity: 0.9; transform: scale(1) rotate(0deg); animation-timing-function: ease-in; }
+  78%, 100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
+}
+
+@keyframes fyp-loader-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.6; }
+}
+
+/* Reduced motion: the complete logo, gently breathing. */
+@media (prefers-reduced-motion: reduce) {
+  .fyp-loader {
+    animation: fyp-loader-breathe 2.4s ease-in-out infinite;
+  }
+  .fyp-loader__road,
+  .fyp-loader__glow,
+  .fyp-loader__lit,
+  .fyp-loader__spark {
+    animation: none;
+  }
+  .fyp-loader__trace {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

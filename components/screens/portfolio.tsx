@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { ArrowLeft, ExternalLink, Pencil, Loader2, Eye, EyeOff, Briefcase } from "lucide-react"
+import LogoLoader from "@/components/logo-loader"
 import { getCareerContent } from "@/lib/content"
 import {
   listMySubmissions,
@@ -117,7 +118,7 @@ export default function PortfolioScreen({ onBack, onDisplayNameChange }: Portfol
 
       {loading ? (
         <div className="flex-1 flex items-center justify-center">
-          <Loader2 className="w-6 h-6 animate-spin" color="#FF4D1C" />
+          <LogoLoader size={48} label="Memuat portfolio" />
         </div>
       ) : loadError ? (
         <div className="flex flex-col items-center gap-3 mt-10">
