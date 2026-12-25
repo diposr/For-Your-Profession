@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
-import { X, Pause, Play, RotateCcw, ChevronRight, Check } from "lucide-react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { Play, RotateCcw, ChevronDown, Check } from "lucide-react"
 import type { Lesson, LessonSlide, LessonTable } from "@/lib/lessons"
 import { slideMs } from "@/lib/lessons"
 
@@ -12,27 +12,27 @@ interface LessonPlayerProps {
   lesson: Lesson
   title: string
   skillTag: string
-  onClose: () => void
-  /** Go to the next feed card after finishing. */
+  /** Plays only while its Feed card is on screen; resets when scrolled away. */
+  active: boolean
+  /** Scroll to the next feed card after finishing. */
   onNext?: () => void
   /** Leave room at the top for the ?demo=1 overlay pill. */
   reserveTop?: boolean
+  /** Buttons at the right of the header (bookmark, share). */
+  actions?: ReactNode
 }
 
 /**
- * Story-style player for FYP micro-lessons.
- * Tap right = next, tap left = back, press-and-hold = pause, Esc = close.
- * Plays straight through like a short video (quizzes live on their own Feed
- * cards); a summary screen follows the last slide.
+ * FYP micro-lesson, played inside its Feed card like a short video: it starts
+ * on its own when the card scrolls into view, a tap pauses or resumes, and
+ * scrolling away resets it. Arrow keys step slides on desktop. Quizzes live on
+ * their own Feed cards; a summary screen follows the last slide.
  */
-export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext, reserveTop = false }: LessonPlayerProps) {
+export default function LessonPlayer({ lesson, title, skillTag, active, onNext, reserveTop = false, actions }: LessonPlayerProps) {
   const slides = lesson.slides
   const [index, setIndex] = useState(0) // slides.length = finished screen
   const [progress, setProgress] = useState(0) // 0..1 within the current slide
   const [paused, setPaused] = useState(false)
-  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const held = useRef(false)
-  const dialogRef = useRef<HTMLDivElement>(null)
 
   const finished = index >= slides.length
   const slide = finished ? null : slides[index]
@@ -45,9 +45,18 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
     [slides.length]
   )
 
-  // Auto-advance timer (paused while holding and on the end screen)
+  // Start fresh each time the card comes back on screen.
   useEffect(() => {
-    if (finished || paused || !slide) return
+    if (!active) {
+      setIndex(0)
+      setProgress(0)
+      setPaused(false)
+    }
+  }, [active])
+
+  // Auto-advance timer (only on the visible card, not while paused or finished)
+  useEffect(() => {
+    if (!active || finished || paused || !slide) return
     const duration = slideMs(slide)
     let start: number | null = null
     let raf = 0
@@ -65,55 +74,29 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `progress` is only the resume point
-  }, [index, paused, finished, go, slide])
+  }, [active, index, paused, finished, go, slide])
 
-  // Keyboard + focus
+  // Keyboard, for the visible card only: ← → step slides, space pauses
   useEffect(() => {
-    dialogRef.current?.focus()
+    if (!active) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose()
-      else if (e.key === "ArrowRight") go(index + 1)
+      if (e.key === "ArrowRight") go(index + 1)
       else if (e.key === "ArrowLeft") go(index - 1)
-      else if (e.key === " ") {
+      else if (e.key === " " && !finished) {
         e.preventDefault()
         setPaused((p) => !p)
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [index, go, onClose])
-
-  // Tap zones: hold to pause, short tap to navigate
-  const onPointerDown = () => {
-    held.current = false
-    holdTimer.current = setTimeout(() => {
-      held.current = true
-      setPaused(true)
-    }, 220)
-  }
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (holdTimer.current) clearTimeout(holdTimer.current)
-    if (held.current) {
-      setPaused(false)
-      return
-    }
-    const rect = e.currentTarget.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    go(x < rect.width * 0.3 ? index - 1 : index + 1)
-  }
-  const onPointerCancel = () => {
-    if (holdTimer.current) clearTimeout(holdTimer.current)
-    if (held.current) setPaused(false)
-  }
+  }, [active, index, finished, go])
 
   return (
     <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Micro-lesson: ${title}`}
-      tabIndex={-1}
-      className="absolute inset-0 z-40 flex flex-col outline-none select-none"
+      role="group"
+      aria-roledescription="materi"
+      aria-label={`Materi: ${title}`}
+      className="relative h-full flex flex-col select-none"
       style={{ background: "radial-gradient(120% 80% at 10% 0%, #2A1208 0%, #0A0A0A 55%)", touchAction: "manipulation" }}
     >
       {/* Progress segments */}
@@ -134,7 +117,7 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
       {/* Header */}
       <div className="flex items-center gap-2 px-3 pt-3 pb-1">
         <span
-          className="px-2.5 py-1 rounded-full"
+          className="shrink-0 px-2.5 py-1 rounded-full"
           style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, background: "#FF4D1C", color: "#FFFFFF" }}
         >
           {skillTag}
@@ -142,47 +125,31 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
         <p className="flex-1 truncate" style={{ fontFamily: font, fontSize: "13px", fontWeight: 600, color: "#DDDDDD" }}>
           {title}
         </p>
-        {!finished && (
-          <button
-            onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? "Lanjutkan" : "Jeda"}
-            className="w-10 h-10 rounded-full flex items-center justify-center"
-            style={{ color: "#FFFFFF" }}
-          >
-            {paused ? <Play className="w-5 h-5" fill="currentColor" /> : <Pause className="w-5 h-5" fill="currentColor" />}
-          </button>
-        )}
-        <button onClick={onClose} aria-label="Tutup lesson" className="w-10 h-10 rounded-full flex items-center justify-center" style={{ color: "#FFFFFF" }}>
-          <X className="w-6 h-6" />
-        </button>
+        {actions}
       </div>
 
-      {/* Slide */}
+      {/* Slide: tap to pause / resume */}
       <div
         className="relative flex-1 min-h-0 overflow-y-auto px-6 pb-6"
-        onPointerDown={finished ? undefined : onPointerDown}
-        onPointerUp={finished ? undefined : onPointerUp}
-        onPointerCancel={finished ? undefined : onPointerCancel}
+        onClick={finished ? undefined : () => setPaused((p) => !p)}
         onContextMenu={(e) => e.preventDefault()}
+        style={{ cursor: finished ? undefined : "pointer" }}
       >
-        <div key={index} className="min-h-full flex flex-col justify-center py-4 fyp-slide-in" aria-live="polite">
-          {finished ? (
-            <FinishedScreen
-              onReplay={() => go(0)}
-              onNext={onNext}
-              onClose={onClose}
-            />
-          ) : (
-            slide && (
-              <SlideView slide={slide} />
-            )
-          )}
+        <div key={index} className="min-h-full flex flex-col justify-center py-4 fyp-slide-in" aria-live={active ? "polite" : "off"}>
+          {finished ? <FinishedScreen onReplay={() => go(0)} onNext={onNext} /> : slide && <SlideView slide={slide} />}
         </div>
+        {paused && !finished && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none" aria-hidden>
+            <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: "rgba(0,0,0,0.55)" }}>
+              <Play className="w-8 h-8 ml-1" color="#FFFFFF" fill="#FFFFFF" />
+            </div>
+          </div>
+        )}
       </div>
 
       {!finished && (
-        <p className="text-center pb-3" style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>
-          {paused ? "Dijeda · lepas untuk lanjut" : "Ketuk kanan untuk lanjut · tahan untuk jeda"}
+        <p className="text-center pb-3" role="status" style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>
+          {paused ? "Dijeda · ketuk untuk lanjut" : "Ketuk untuk jeda · geser ke atas untuk lanjut"}
         </p>
       )}
 
@@ -346,15 +313,7 @@ function TableView({ table }: { table: LessonTable }) {
   )
 }
 
-function FinishedScreen({
-  onReplay,
-  onNext,
-  onClose,
-}: {
-  onReplay: () => void
-  onNext?: () => void
-  onClose: () => void
-}) {
+function FinishedScreen({ onReplay, onNext }: { onReplay: () => void; onNext?: () => void }) {
   return (
     <div className="flex flex-col items-center text-center">
       <div className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: "#FF4D1C" }}>
@@ -373,7 +332,7 @@ function FinishedScreen({
             className="w-full rounded-xl flex items-center justify-center gap-2"
             style={{ minHeight: "52px", fontFamily: font, fontSize: "16px", fontWeight: 700, background: "#FF4D1C", color: "#FFFFFF" }}
           >
-            Konten berikutnya <ChevronRight className="w-5 h-5" />
+            Konten berikutnya <ChevronDown className="w-5 h-5" />
           </button>
         )}
         <button
@@ -382,9 +341,6 @@ function FinishedScreen({
           style={{ minHeight: "52px", fontFamily: font, fontSize: "16px", fontWeight: 600, background: "#1C1C1C", color: "#FFFFFF", border: "1px solid #333333" }}
         >
           <RotateCcw className="w-4 h-4" /> Ulangi
-        </button>
-        <button onClick={onClose} className="w-full" style={{ minHeight: "44px", fontFamily: font, fontSize: "15px", fontWeight: 600, color: "#BBBBBB" }}>
-          Kembali ke Feed
         </button>
       </div>
     </div>

@@ -65,11 +65,26 @@ export function parseVideoUrl(url: string): ParsedVideo | null {
   return null
 }
 
-/** Official embed player URL (YouTube's privacy-enhanced domain). */
-export function embedUrl({ platform, videoId }: ParsedVideo): string {
+export const EMBED_ORIGIN: Record<VideoPlatform, string> = {
+  tiktok: "https://www.tiktok.com",
+  youtube: "https://www.youtube-nocookie.com",
+}
+
+/**
+ * Official embed player URL for in-feed playback: autoplays, loops, hides the
+ * player's own controls (the Feed card handles tap-to-pause and sound) and
+ * enables the postMessage API. YouTube uses its privacy-enhanced domain.
+ */
+export function embedUrl({ platform, videoId }: ParsedVideo, { muted }: { muted: boolean }): string {
+  const mute = muted ? 1 : 0
   return platform === "tiktok"
-    ? `https://www.tiktok.com/player/v1/${videoId}?autoplay=1&rel=0&description=1&music_info=0`
-    : `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1&rel=0`
+    ? `${EMBED_ORIGIN.tiktok}/player/v1/${videoId}?autoplay=1&loop=1&controls=0&progress_bar=1&play_button=0&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0&mute=${mute}`
+    : `${EMBED_ORIGIN.youtube}/embed/${videoId}?autoplay=1&mute=${mute}&loop=1&playlist=${videoId}&controls=0&playsinline=1&rel=0&iv_load_policy=3&disablekb=1&enablejsapi=1`
+}
+
+/** Still frame shown until the embed loads (YouTube only). */
+export function thumbnailUrl({ platform, videoId }: ParsedVideo): string | null {
+  return platform === "youtube" ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null
 }
 
 export function platformLabel(platform: VideoPlatform): string {
