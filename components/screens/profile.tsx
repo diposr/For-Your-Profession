@@ -1,10 +1,13 @@
 "use client"
 
-import { Bookmark, Clock, Settings, Share2, Briefcase, ChevronRight, Video, Award, TrendingUp, LogOut } from "lucide-react"
+import { Bookmark, Clock, Settings, Share2, Briefcase, ChevronRight, Video, Award, TrendingUp, LogOut, Gauge } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { getCareerContent, getLevel, getBadgeStatus } from "@/lib/content"
 import PortfolioScreen from "@/components/screens/portfolio"
 import JobPortalScreen from "@/components/screens/job-portal"
+import LearnerSettingsScreen from "@/components/screens/learner-settings"
+import { levelLabel, type LearnerPrefs } from "@/lib/learner"
+import type { SaveResult } from "@/hooks/use-learner-prefs"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
 
@@ -17,6 +20,10 @@ interface ProfileScreenProps {
   onSignOut?: () => void | Promise<void>
   /** Called after the user renames themself in the portfolio editor. */
   onDisplayNameChange?: (name: string) => void
+  /** Level + goal from onboarding. */
+  learnerPrefs?: LearnerPrefs | null
+  /** Saves a new level/goal; missing in demo mode. */
+  onLearnerPrefsChange?: (prefs: LearnerPrefs) => Promise<SaveResult>
 }
 
 function initialsOf(name: string): string {
@@ -25,8 +32,8 @@ function initialsOf(name: string): string {
   return letters.toUpperCase() || "?"
 }
 
-export default function ProfileScreen({ careerTrack, displayName, onSignOut, onDisplayNameChange }: ProfileScreenProps) {
-  const [view, setView] = useState<"main" | "portfolio" | "jobs">("main")
+export default function ProfileScreen({ careerTrack, displayName, onSignOut, onDisplayNameChange, learnerPrefs, onLearnerPrefsChange }: ProfileScreenProps) {
+  const [view, setView] = useState<"main" | "portfolio" | "jobs" | "learner">("main")
   const [portfolioNotice, setPortfolioNotice] = useState(false)
   const badgesRef = useRef<HTMLDivElement>(null)
 
@@ -54,6 +61,13 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
   // Items without an onClick are not built yet: they render dimmed with "Segera hadir"
   // instead of looking tappable and doing nothing.
   const menuItems = [
+    {
+      id: "learner",
+      label: "Level & Tujuan",
+      icon: <Gauge className="w-5 h-5" color="#FF8C42" />,
+      badge: learnerPrefs ? levelLabel(learnerPrefs.level) : undefined,
+      onClick: () => setView("learner"),
+    },
     { id: "share", label: "Bagikan Portofolio", icon: <Share2 className="w-5 h-5" color="#FF8C42" />, onClick: openPortfolio },
     {
       id: "badges",
@@ -77,6 +91,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
       <JobPortalScreen
         careerTrack={careerTrack}
         trackLabel={content.levelTitle}
+        goal={learnerPrefs?.goal}
         onBack={() => setView("main")}
         onOpenPortfolio={() => {
           if (signedIn) setView("portfolio")
@@ -87,6 +102,10 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
         }}
       />
     )
+  }
+
+  if (view === "learner") {
+    return <LearnerSettingsScreen prefs={learnerPrefs ?? null} onSave={onLearnerPrefsChange} onBack={() => setView("main")} />
   }
 
   if (view === "portfolio") {

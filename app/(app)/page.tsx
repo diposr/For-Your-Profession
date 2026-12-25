@@ -1,9 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useAppState } from "@/hooks/use-app-state"
 import { useDemoMode } from "@/hooks/use-demo-mode"
 import { useAuth } from "@/hooks/use-auth"
+import { useLearnerPrefs } from "@/hooks/use-learner-prefs"
+import { levelLabel, type LearnerPrefs } from "@/lib/learner"
 import { QuestProgressProvider } from "@/hooks/use-quest-progress"
 import { clearAllDrafts } from "@/lib/drafts"
 import { updateCareerTrack } from "@/app/actions/profile"
@@ -132,6 +134,30 @@ export default function FYPApp() {
     : cloud
       ? auth.profile?.careerTrack ?? null
       : appState.selectedCareer
+  // Level + goal from onboarding (demo mode uses ?level= / ?goal=)
+  const learner = useLearnerPrefs({ cloud, user: auth.user })
+  const learnerPrefs = demo.isDemo ? demo.learnerPrefs : learner.prefs
+  // Onboarded before level/goal existed: ask just those two questions.
+  const needsLearnerPrefs = !demo.isDemo && hasOnboarded && !learnerPrefs
+  // "Feed disusun untuk level …": shown once on the Feed after onboarding, a
+  // level change, or opening the demo; cleared after it has been on screen.
+  const [feedNotice, setFeedNotice] = useState<string | null>(null)
+  const announceLevel = (prefs: LearnerPrefs) => setFeedNotice(`Feed disusun untuk level: ${levelLabel(prefs.level)}`)
+  const demoLevel = demo.isDemo ? demo.learnerPrefs.level : null
+  useEffect(() => {
+    if (demoLevel) setFeedNotice(`Feed disusun untuk level: ${levelLabel(demoLevel)}`)
+  }, [demoLevel])
+  useEffect(() => {
+    if (!feedNotice || activeTab !== "feed") return
+    const timer = setTimeout(() => setFeedNotice(null), 4000)
+    return () => clearTimeout(timer)
+  }, [feedNotice, activeTab])
+  const changeLearnerPrefs = async (prefs: LearnerPrefs) => {
+    const result = await learner.save(prefs)
+    if (result.ok) announceLevel(prefs)
+    return result
+  }
+
   const setActiveTab = demo.isDemo
     ? () => {
         /* no-op: demo mode drives tab changes via its own timer */
@@ -144,19 +170,22 @@ export default function FYPApp() {
     if (demo.isDemo) demo.goTo("feed")
     else appState.setActiveTab("feed")
   }
-  const completeOnboarding = async (career: string) => {
+  const completeOnboarding = async (career: string, prefs: LearnerPrefs) => {
     if (demo.isDemo) return // demo mode pre-onboards via demo.selectedCareer
-    if (cloud) {
+    if (cloud && auth.profile?.careerTrack !== career) {
       const result = await updateCareerTrack(career)
       if (!result.ok) return result
-      auth.setCareerTrack(career)
     }
+    const saved = await learner.save(prefs)
+    if (!saved.ok) return saved
+    if (cloud) auth.setCareerTrack(career)
     appState.completeOnboarding(career)
+    announceLevel(prefs)
     return { ok: true }
   }
   const isHydrated = demo.isDemo
     ? true
-    : appState.isHydrated && auth.status !== "loading"
+    : appState.isHydrated && learner.hydrated && auth.status !== "loading"
 
   const signOut = cloud
     ? async () => {
@@ -214,8 +243,8 @@ export default function FYPApp() {
   const preDashboardScreen =
     cloud && auth.status === "signed-out" ? (
       <AuthScreen />
-    ) : !hasOnboarded ? (
-      <OnboardingScreen onComplete={completeOnboarding} />
+    ) : !hasOnboarded || needsLearnerPrefs ? (
+      <OnboardingScreen onComplete={completeOnboarding} initialCareer={hasOnboarded ? selectedCareer : null} />
     ) : null
 
   if (preDashboardScreen) {
@@ -283,7 +312,7 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} learnerLevel={learnerPrefs?.level} startNotice={feedNotice} />
           )}
 
           {/* Quest Tab - Gamification */}
@@ -293,7 +322,7 @@ export default function FYPApp() {
 
           {/* Profile Tab */}
           {activeTab === "profile" && (
-            <ProfileScreen careerTrack={selectedCareer!} isFullscreen={false} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
+            <ProfileScreen careerTrack={selectedCareer!} isFullscreen={false} learnerPrefs={learnerPrefs} onLearnerPrefsChange={demo.isDemo ? undefined : changeLearnerPrefs} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
           )}
         </main>
 
@@ -306,7 +335,7 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} learnerLevel={learnerPrefs?.level} startNotice={feedNotice} />
           )}
 
           {/* Quest Tab - Gamification */}
@@ -316,7 +345,7 @@ export default function FYPApp() {
 
           {/* Profile Tab */}
           {activeTab === "profile" && (
-            <ProfileScreen careerTrack={selectedCareer!} isFullscreen displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
+            <ProfileScreen careerTrack={selectedCareer!} isFullscreen learnerPrefs={learnerPrefs} onLearnerPrefsChange={demo.isDemo ? undefined : changeLearnerPrefs} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
           )}
         </main>
 

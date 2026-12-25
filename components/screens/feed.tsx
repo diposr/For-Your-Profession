@@ -10,6 +10,7 @@ import QuizOptions from "@/components/quiz-options"
 import FeedVideo from "@/components/feed-video"
 import { getVideos, type FeedVideo as FeedVideoData, type ParsedVideo } from "@/lib/videos"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
+import { orderByLevel, type LearnerLevel } from "@/lib/learner"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
@@ -21,6 +22,10 @@ interface FeedScreenProps {
   /** Card to jump to on open (from a Quest task), e.g. "da-1" or "quiz-da-1". */
   focusKey?: string | null
   onFocusHandled?: () => void
+  /** From onboarding: the Feed starts at this level. */
+  learnerLevel?: LearnerLevel | null
+  /** Shown briefly when the Feed opens, e.g. "Feed disusun untuk level: Masih nol". */
+  startNotice?: string | null
 }
 
 const careerLabels: Record<string, string> = {
@@ -73,7 +78,7 @@ function buildEntries(feed: FeedItem[], videos: Video[]): Entry[] {
   return entries
 }
 
-export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, onFocusHandled }: FeedScreenProps) {
+export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, onFocusHandled, learnerLevel, startNotice }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
   /** Feed-wide sound preference for videos; null until the person chooses. */
@@ -83,7 +88,10 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const content = getCareerContent(careerTrack)
-  const entries = useMemo(() => buildEntries(content.feed, getVideos(careerTrack)), [content.feed, careerTrack])
+  const entries = useMemo(
+    () => buildEntries(orderByLevel(content.feed, learnerLevel), orderByLevel(getVideos(careerTrack), learnerLevel)),
+    [content.feed, careerTrack, learnerLevel]
+  )
   const { totalXP, isHydrated, quizAnswers, answerQuiz } = useQuestProgress()
   const { level } = getLevel(totalXP)
   const careerLabel = careerLabels[careerTrack] || "Career Track"
@@ -103,11 +111,17 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
     window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: false }))
   }, [])
 
-  const flash = useCallback((message: string) => {
+  const flash = useCallback((message: string, ms = 2500) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current)
     setNotice(message)
-    noticeTimer.current = setTimeout(() => setNotice(null), 2500)
+    noticeTimer.current = setTimeout(() => setNotice(null), ms)
   }, [])
+
+  // Tell the learner the Feed was put together for their level (the parent
+  // clears startNotice once it has been seen).
+  useEffect(() => {
+    if (startNotice) flash(startNotice, 3500)
+  }, [startNotice, flash])
 
   useEffect(() => () => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current)

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { parseLearnerPrefs, type LearnerPrefs } from "@/lib/learner"
 
 type Tab = "feed" | "quest" | "profile"
 
@@ -15,7 +16,11 @@ interface DemoState {
   selectedCareer: string
   /** Jump to a tab (restarts its timer), e.g. Quest → "Buka di Feed". */
   goTo: (tab: Tab) => void
+  /** Learner level + goal used in demo mode (?level= / ?goal=). */
+  learnerPrefs: LearnerPrefs
 }
+
+const DEMO_PREFS: LearnerPrefs = { level: "nol", goal: "kerja-pertama" }
 
 // Tab durations in seconds (must match the spec: Feed 8s, Quest 6s, Profile loops back)
 const TAB_DURATIONS: Record<Tab, number> = {
@@ -47,6 +52,7 @@ export const DEMO_PAUSE_EVENT = "fyp:demo-pause"
 export function useDemoMode(): DemoState {
   const [isDemo, setIsDemo] = useState(false)
   const [career, setCareer] = useState("data-analyst")
+  const [learnerPrefs, setLearnerPrefs] = useState<LearnerPrefs>(DEMO_PREFS)
   const [activeTab, setActiveTab] = useState<Tab>("feed")
   const [timeRemaining, setTimeRemaining] = useState(TAB_DURATIONS.feed)
 
@@ -74,6 +80,12 @@ export function useDemoMode(): DemoState {
       // Optional ?track=ui-ux-designer etc. to tour another career track.
       const track = params.get("track")
       if (track && DEMO_TRACKS.includes(track)) setCareer(track)
+      // Optional ?level=nol|dikit|lumayan and ?goal=kerja-pertama|pindah-karier|upskill
+      const prefs = parseLearnerPrefs({
+        level: params.get("level") ?? DEMO_PREFS.level,
+        goal: params.get("goal") ?? DEMO_PREFS.goal,
+      })
+      if (prefs) setLearnerPrefs(prefs)
     }
   }, [])
 
@@ -120,6 +132,7 @@ export function useDemoMode(): DemoState {
       totalDuration: 0,
       selectedCareer: "",
       goTo: () => {},
+      learnerPrefs: DEMO_PREFS,
     }
   }
 
@@ -130,5 +143,6 @@ export function useDemoMode(): DemoState {
     totalDuration: TAB_DURATIONS[activeTab],
     selectedCareer: career,
     goTo: setActiveTab,
+    learnerPrefs,
   }
 }

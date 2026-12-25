@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { ArrowLeft, ExternalLink, Briefcase, Info } from "lucide-react"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
+import { goalLabel, jobLevelForGoal, type LearnerGoal } from "@/lib/learner"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
@@ -66,12 +67,14 @@ interface JobPortalScreenProps {
   onBack: () => void
   /** Opens the Skill Portfolio (or explains why it needs an account). */
   onOpenPortfolio: () => void
+  /** Goal from onboarding: picks the level shown first. */
+  goal?: LearnerGoal | null
 }
 
-export default function JobPortalScreen({ careerTrack, trackLabel, onBack, onOpenPortfolio }: JobPortalScreenProps) {
+export default function JobPortalScreen({ careerTrack, trackLabel, onBack, onOpenPortfolio, goal }: JobPortalScreenProps) {
   const roles = ROLES[careerTrack] ?? ROLES["data-analyst"]
   const [role, setRole] = useState(roles[0])
-  const [level, setLevel] = useState<Level>("entry")
+  const [level, setLevel] = useState<Level>(jobLevelForGoal(goal))
   const { isHydrated, getStats } = useQuestProgress()
   const stats = getStats(careerTrack)
 
@@ -115,7 +118,7 @@ export default function JobPortalScreen({ careerTrack, trackLabel, onBack, onOpe
       <p className="mb-2" style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", color: "#999999" }}>
         LEVEL
       </p>
-      <div className="flex gap-2 mb-6" role="radiogroup" aria-label="Level">
+      <div className={`flex gap-2 ${goal ? "mb-2" : "mb-6"}`} role="radiogroup" aria-label="Level">
         {(
           [
             ["entry", "Entry level"],
@@ -127,6 +130,11 @@ export default function JobPortalScreen({ careerTrack, trackLabel, onBack, onOpe
           </button>
         ))}
       </div>
+      {goal && (
+        <p className="mb-6" style={{ fontFamily: font, fontSize: "13px", color: "#999999" }}>
+          Dipilihkan {jobLevelForGoal(goal) === "intern" ? "Magang" : "Entry level"} sesuai tujuanmu: {goalLabel(goal)}
+        </p>
+      )}
 
       {/* Platforms */}
       <div className="flex flex-col gap-3 mb-6">
