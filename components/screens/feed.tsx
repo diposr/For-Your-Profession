@@ -7,6 +7,8 @@ import { useQuestProgress } from "@/hooks/use-quest-progress"
 import { getLesson, getQuiz, lessonSeconds, QUIZ_XP, type QuizSlide } from "@/lib/lessons"
 import LessonPlayer from "@/components/lesson-player"
 import QuizOptions from "@/components/quiz-options"
+import VideoPlayer from "@/components/video-player"
+import { getVideos, platformLabel, type FeedVideo, type ParsedVideo } from "@/lib/videos"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
 
 interface FeedScreenProps {
@@ -23,10 +25,13 @@ const careerLabels: Record<string, string> = {
   "product-manager": "Product Manager",
 }
 
-type Filter = "all" | "materi" | "quiz"
+type Filter = "all" | "video" | "materi" | "quiz"
 
-/** A Feed card: watch a lesson (▶), or answer its quiz inline. */
+type Video = FeedVideo & ParsedVideo
+
+/** A Feed card: a creator video, an FYP lesson (▶), or a quiz answered inline. */
 type Entry =
+  | { kind: "video"; key: string; item: FeedItem; video: Video }
   | { kind: "materi"; key: string; item: FeedItem }
   | { kind: "quiz"; key: string; item: FeedItem; quiz: QuizSlide }
 
@@ -34,8 +39,9 @@ type Entry =
  * Materi and quizzes interleaved: each lesson's quiz comes one card after the
  * next lesson, so answering takes a little recall instead of short-term echo.
  *   M1 M2 Q1 M3 Q2 … M7 Q6 Q7
+ * Creator videos are slotted in after every third card: M1 V1 M2 Q1 M3 V2 …
  */
-function buildEntries(feed: FeedItem[]): Entry[] {
+function buildEntries(feed: FeedItem[], videos: Video[]): Entry[] {
   const quizEntry = (item: FeedItem): Entry[] => {
     const quiz = getQuiz(item.id)
     return quiz ? [{ kind: "quiz", key: `quiz-${item.id}`, item, quiz }] : []
@@ -46,21 +52,49 @@ function buildEntries(feed: FeedItem[]): Entry[] {
     if (i > 0) entries.push(...quizEntry(feed[i - 1]))
   })
   if (feed.length > 0) entries.push(...quizEntry(feed[feed.length - 1]))
-  return entries
+
+  const videoEntry = (video: Video): Entry => {
+    const platform = platformLabel(video.platform)
+    return {
+      kind: "video",
+      key: `video-${video.id}`,
+      video,
+      item: {
+        id: video.id,
+        type: "video",
+        title: video.title,
+        creator: video.creator,
+        description: `Video dari ${video.creator}, diputar langsung dari ${platform}`,
+        duration: "",
+        skillTag: video.skillTag,
+        xpReward: 0,
+      },
+    }
+  }
+  const mixed: Entry[] = []
+  let next = 0
+  entries.forEach((entry, i) => {
+    mixed.push(entry)
+    if (i % 3 === 0 && next < videos.length) mixed.push(videoEntry(videos[next++]))
+  })
+  while (next < videos.length) mixed.push(videoEntry(videos[next++]))
+  return mixed
 }
 
 export default function FeedScreen({ careerTrack, reserveTop = false }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [filter, setFilter] = useState<Filter>("all")
   const [playingId, setPlayingId] = useState<string | null>(null)
+  const [videoKey, setVideoKey] = useState<string | null>(null)
 
-  // Hold the ?demo=1 auto-tour while a lesson is open.
+  // Hold the ?demo=1 auto-tour while a lesson or video is open.
+  const overlayOpen = playingId !== null || videoKey !== null
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: playingId !== null }))
+    window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: overlayOpen }))
     return () => {
       window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: false }))
     }
-  }, [playingId])
+  }, [overlayOpen])
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -96,9 +130,10 @@ ${url}`)
   const content = getCareerContent(careerTrack)
   const { totalXP, isHydrated, quizAnswers, answerQuiz } = useQuestProgress()
   const { level } = getLevel(totalXP)
-  const entries = buildEntries(content.feed)
+  const entries = buildEntries(content.feed, getVideos(careerTrack))
   const counts = {
     all: entries.length,
+    video: entries.filter((e) => e.kind === "video").length,
     materi: entries.filter((e) => e.kind === "materi").length,
     quiz: entries.filter((e) => e.kind === "quiz").length,
   }
@@ -196,7 +231,8 @@ ${url}`)
     const item = entry.item
     const isBookmarked = bookmarkedIds.has(entry.key)
     const quiz = entry.kind === "quiz" ? entry.quiz : null
-    const lesson = quiz ? null : getLesson(item.id)
+    const video = entry.kind === "video" ? entry.video : null
+    const lesson = quiz || video ? null : getLesson(item.id)
     const chosen = quizAnswers[item.id]
     const answered = chosen !== undefined
     const lessonSec = lesson ? Math.round(lessonSeconds(lesson) / 5) * 5 : 0
@@ -268,9 +304,10 @@ ${url}`)
 
           {/* Filter Row (only on first card) */}
           {index === 0 && (
-            <div className="flex items-center gap-2 mt-1" role="radiogroup" aria-label="Filter konten">
+            <div className="flex items-center gap-2 mt-1 -mx-4 px-4 overflow-x-auto scrollbar-hide" role="radiogroup" aria-label="Filter konten">
               {([
                 ["all", "Semua"],
+                ["video", "Video"],
                 ["materi", "Materi"],
                 ["quiz", "Quiz"],
               ] as [Filter, string][]).map(([value, label]) =>
@@ -280,12 +317,12 @@ ${url}`)
                     role="radio"
                     aria-checked={filter === value}
                     onClick={() => handleFilterChange(value)}
-                    className="rounded-full flex items-center justify-center transition-colors"
+                    className="shrink-0 rounded-full flex items-center justify-center transition-colors"
                     style={{
                       fontFamily: "'Cabinet Grotesk', sans-serif",
                       fontWeight: 500,
                       fontSize: '13px',
-                      padding: '0 14px',
+                      padding: '0 12px',
                       minHeight: '40px',
                       background: filter === value ? '#FF4D1C' : 'transparent',
                       border: `1px solid ${filter === value ? '#FF4D1C' : '#444444'}`,
@@ -347,7 +384,9 @@ ${url}`)
                 border: `1px solid ${item.type === "skill" ? '#FF4D1C' : '#FFD60A'}40`
               }}
             >
-              {lesson
+              {video
+                ? `▶ Video · ${platformLabel(video.platform)}`
+                : lesson
                 ? `▶ Materi · ±${lessonSec} dtk`
                 : item.type === "skill" ? "✦ SKILL OF THE DAY" : item.type === "video" ? "▶ VIDEO" : "📄 ARTICLE"}
             </span>
@@ -368,12 +407,14 @@ ${url}`)
             {item.skillTag}
           </div>
 
-          {/* Play: opens the micro-lesson; cards without one aren't ready yet */}
-          {(lesson || item.type === "video") && (
+          {/* Play: opens the lesson or the creator's video; others aren't ready yet */}
+          {(lesson || video || item.type === "video") && (
             <button
               className="mb-4"
               aria-label={lesson ? `Putar materi: ${item.title}` : `Putar video: ${item.title}`}
-              onClick={() => (lesson ? setPlayingId(item.id) : flash("Konten ini segera hadir"))}
+              onClick={() =>
+                lesson ? setPlayingId(item.id) : video ? setVideoKey(entry.key) : flash("Konten ini segera hadir")
+              }
               style={{
                 cursor: 'pointer'
               }}
@@ -450,7 +491,9 @@ ${url}`)
                 color: '#888888'
               }}
             >
-              {lesson ? `${lesson.slides.length} slide · ±${lessonSec} dtk` : "Segera hadir"} · {item.creator}
+              {video
+                ? `${platformLabel(video.platform)} · ${item.creator}`
+                : `${lesson ? `${lesson.slides.length} slide · ±${lessonSec} dtk` : "Segera hadir"} · ${item.creator}`}
             </p>
           </div>
           </>)}
@@ -559,6 +602,13 @@ ${url}`)
         background: '#0A0A0A'
       }}
     >
+
+      {videoKey && (() => {
+        const entry = entries.find((e) => e.key === videoKey)
+        return entry?.kind === "video" ? (
+          <VideoPlayer key={videoKey} video={entry.video} onClose={() => setVideoKey(null)} reserveTop={reserveTop} />
+        ) : null
+      })()}
 
       {playingId && getLesson(playingId) && (() => {
         const item = content.feed.find((i) => i.id === playingId)!
