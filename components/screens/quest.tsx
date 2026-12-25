@@ -10,6 +10,8 @@ import { useQuestProgress } from "@/hooks/use-quest-progress"
 interface QuestScreenProps {
   careerTrack: string
   isFullscreen?: boolean
+  /** Jump to a task's card in the Feed. */
+  onOpenInFeed?: (feedKey: string) => void
 }
 
 const taskTypeIcons: Record<string, React.FC<any>> = {
@@ -23,12 +25,12 @@ const taskTypeIcons: Record<string, React.FC<any>> = {
 const taskTypeLabels: Record<string, string> = {
   watch: "Tonton",
   read: "Baca",
-  quiz: "Quiz",
-  build: "Build",
-  share: "Share",
+  quiz: "Kuis",
+  build: "Praktik",
+  share: "Bagikan",
 }
 
-export default function QuestScreen({ careerTrack }: QuestScreenProps) {
+export default function QuestScreen({ careerTrack, onOpenInFeed }: QuestScreenProps) {
   const content = getCareerContent(careerTrack)
   const { totalXP, isHydrated, isCloud, syncError, clearSyncError, completeTask, uncompleteTask, isTaskCompleted, getStats } = useQuestProgress()
   const { level } = getLevel(totalXP)
@@ -412,6 +414,20 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                               >
                                 {taskTypeLabels[task.type]}
                               </span>
+                              {task.feedKey && onOpenInFeed && (
+                                <button
+                                  onClick={() => onOpenInFeed(task.feedKey!)}
+                                  className="px-2 rounded-lg text-xs flex items-center gap-1"
+                                  style={{
+                                    minHeight: '40px',
+                                    fontFamily: "'Cabinet Grotesk', sans-serif",
+                                    fontWeight: 700,
+                                    color: '#FF8C42',
+                                  }}
+                                >
+                                  {task.type === "quiz" ? "Kerjakan di Feed" : "Buka di Feed"} →
+                                </button>
+                              )}
                               {isCapstone ? (
                                 <button
                                   onClick={() => setSheetOpen(true)}

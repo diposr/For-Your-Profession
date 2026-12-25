@@ -13,6 +13,8 @@ interface DemoState {
   totalDuration: number
   /** Pre-selected career track used in demo mode */
   selectedCareer: string
+  /** Jump to a tab (restarts its timer), e.g. Quest → "Buka di Feed". */
+  goTo: (tab: Tab) => void
 }
 
 // Tab durations in seconds (must match the spec: Feed 8s, Quest 6s, Profile loops back)
@@ -117,6 +119,7 @@ export function useDemoMode(): DemoState {
       timeRemaining: 0,
       totalDuration: 0,
       selectedCareer: "",
+      goTo: () => {},
     }
   }
 
@@ -126,5 +129,6 @@ export function useDemoMode(): DemoState {
     timeRemaining,
     totalDuration: TAB_DURATIONS[activeTab],
     selectedCareer: career,
+    goTo: setActiveTab,
   }
 }

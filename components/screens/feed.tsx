@@ -18,6 +18,9 @@ interface FeedScreenProps {
   isFullscreen?: boolean
   /** Leave room at the top for the ?demo=1 overlay pill. */
   reserveTop?: boolean
+  /** Card to jump to on open (from a Quest task), e.g. "da-1" or "quiz-da-1". */
+  focusKey?: string | null
+  onFocusHandled?: () => void
 }
 
 const careerLabels: Record<string, string> = {
@@ -67,7 +70,7 @@ function buildEntries(feed: FeedItem[], videos: Video[]): Entry[] {
   return entries
 }
 
-export default function FeedScreen({ careerTrack, reserveTop = false }: FeedScreenProps) {
+export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, onFocusHandled }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
   /** Feed-wide sound preference for videos; null until the person chooses. */
@@ -140,6 +143,24 @@ export default function FeedScreen({ careerTrack, reserveTop = false }: FeedScre
     container.addEventListener("scroll", onScroll, { passive: true })
     return () => container.removeEventListener("scroll", onScroll)
   }, [entries.length])
+
+  // Jump straight to the card a Quest task pointed at.
+  useEffect(() => {
+    if (!focusKey) return
+    const index = entries.findIndex((e) => e.key === focusKey)
+    const frame = requestAnimationFrame(() => {
+      const container = scrollContainerRef.current
+      if (container && index >= 0) {
+        container.style.scrollBehavior = "auto"
+        container.scrollTop = index * container.clientHeight
+        container.style.scrollBehavior = "smooth"
+        setCurrentIndex(index)
+        markEngaged()
+      }
+      onFocusHandled?.()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusKey, entries, markEngaged, onFocusHandled])
 
   const scrollToIndex = useCallback((index: number) => {
     const container = scrollContainerRef.current

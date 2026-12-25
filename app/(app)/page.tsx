@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useAppState } from "@/hooks/use-app-state"
 import { useDemoMode } from "@/hooks/use-demo-mode"
 import { useAuth } from "@/hooks/use-auth"
@@ -136,6 +137,13 @@ export default function FYPApp() {
         /* no-op: demo mode drives tab changes via its own timer */
       }
     : appState.setActiveTab
+  // Quest task → its card in the Feed ("Buka di Feed")
+  const [feedFocus, setFeedFocus] = useState<string | null>(null)
+  const openInFeed = (key: string) => {
+    setFeedFocus(key)
+    if (demo.isDemo) demo.goTo("feed")
+    else appState.setActiveTab("feed")
+  }
   const completeOnboarding = async (career: string) => {
     if (demo.isDemo) return // demo mode pre-onboards via demo.selectedCareer
     if (cloud) {
@@ -275,12 +283,12 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} reserveTop={demo.isDemo} />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} />
           )}
 
           {/* Quest Tab - Gamification */}
           {activeTab === "quest" && (
-            <QuestScreen careerTrack={selectedCareer!} isFullscreen={false} />
+            <QuestScreen careerTrack={selectedCareer!} isFullscreen={false} onOpenInFeed={openInFeed} />
           )}
 
           {/* Profile Tab */}
@@ -298,12 +306,12 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen reserveTop={demo.isDemo} />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} />
           )}
 
           {/* Quest Tab - Gamification */}
           {activeTab === "quest" && (
-            <QuestScreen careerTrack={selectedCareer!} isFullscreen />
+            <QuestScreen careerTrack={selectedCareer!} isFullscreen onOpenInFeed={openInFeed} />
           )}
 
           {/* Profile Tab */}
