@@ -9,6 +9,10 @@ interface BottomNavProps {
   onTabChange: (tab: Tab) => void
 }
 
+/**
+ * Slim, icon-only tab bar (like Instagram/TikTok) so the Feed gets as much of
+ * the screen as possible. Labels stay available to screen readers.
+ */
 export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
   const tabs: { id: Tab; label: string; icon: React.FC<any> }[] = [
     { id: "feed", label: "Feed", icon: Flame },
@@ -18,14 +22,15 @@ export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
 
   return (
     <nav
-      className="px-4 pt-2 flex-shrink-0"
+      aria-label="Navigasi utama"
+      className="flex-shrink-0"
       style={{
         background: '#0A0A0A',
-        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+        paddingBottom: 'env(safe-area-inset-bottom)',
         borderTop: '0.5px solid #2A2A2A'
       }}
     >
-      <div className="flex items-center justify-around">
+      <div className="flex items-stretch" style={{ height: '48px' }}>
         {tabs.map((tab) => {
           const Icon = tab.icon
           const isActive = activeTab === tab.id
@@ -33,22 +38,17 @@ export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
             <button
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
-              className="flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors"
-              style={{ 
-                color: isActive ? '#FF4D1C' : '#8A8A8A'
-              }}
+              aria-label={tab.label}
+              aria-current={isActive ? "page" : undefined}
+              title={tab.label}
+              className="flex-1 flex items-center justify-center transition-colors"
             >
-              <Icon 
-                className="h-5 w-5 transition-colors" 
-                color={isActive ? '#FF4D1C' : '#8A8A8A'}
+              <Icon
+                className="h-6 w-6 transition-colors"
+                strokeWidth={isActive ? 2.25 : 1.75}
+                color={isActive ? '#FF4D1C' : '#B3B3B3'}
                 fill={isActive ? '#FF4D1C' : 'transparent'}
               />
-              <span 
-                className="text-xs"
-                style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontWeight: 500 }}
-              >
-                {tab.label}
-              </span>
             </button>
           )
         })}
