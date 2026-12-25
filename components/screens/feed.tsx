@@ -1,11 +1,12 @@
 "use client"
 
 import { useState, useRef, useEffect, useCallback } from "react"
-import { Play, Bookmark, Share2, SkipForward, ChevronUp, BookOpen, Sparkles } from "lucide-react"
+import { Play, Bookmark, Share2, SkipForward, ChevronUp, BookOpen, Sparkles, Brain } from "lucide-react"
 import { getCareerContent, getLevel, FeedItem } from "@/lib/content"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
-import { getLesson, lessonSeconds } from "@/lib/lessons"
+import { getLesson, getQuiz, lessonSeconds, QUIZ_XP, type QuizSlide } from "@/lib/lessons"
 import LessonPlayer from "@/components/lesson-player"
+import QuizOptions from "@/components/quiz-options"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
 
 interface FeedScreenProps {
@@ -22,9 +23,35 @@ const careerLabels: Record<string, string> = {
   "product-manager": "Product Manager",
 }
 
+type Filter = "all" | "materi" | "quiz"
+
+/** A Feed card: watch a lesson (▶), or answer its quiz inline. */
+type Entry =
+  | { kind: "materi"; key: string; item: FeedItem }
+  | { kind: "quiz"; key: string; item: FeedItem; quiz: QuizSlide }
+
+/**
+ * Materi and quizzes interleaved: each lesson's quiz comes one card after the
+ * next lesson, so answering takes a little recall instead of short-term echo.
+ *   M1 M2 Q1 M3 Q2 … M7 Q6 Q7
+ */
+function buildEntries(feed: FeedItem[]): Entry[] {
+  const quizEntry = (item: FeedItem): Entry[] => {
+    const quiz = getQuiz(item.id)
+    return quiz ? [{ kind: "quiz", key: `quiz-${item.id}`, item, quiz }] : []
+  }
+  const entries: Entry[] = []
+  feed.forEach((item, i) => {
+    entries.push({ kind: "materi", key: item.id, item })
+    if (i > 0) entries.push(...quizEntry(feed[i - 1]))
+  })
+  if (feed.length > 0) entries.push(...quizEntry(feed[feed.length - 1]))
+  return entries
+}
+
 export default function FeedScreen({ careerTrack, reserveTop = false }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [filter, setFilter] = useState<"all" | "lesson">("all")
+  const [filter, setFilter] = useState<Filter>("all")
   const [playingId, setPlayingId] = useState<string | null>(null)
 
   // Hold the ?demo=1 auto-tour while a lesson is open.
@@ -67,12 +94,15 @@ ${url}`)
   }, [flash])
 
   const content = getCareerContent(careerTrack)
-  const { totalXP, isHydrated } = useQuestProgress()
+  const { totalXP, isHydrated, quizAnswers, answerQuiz } = useQuestProgress()
   const { level } = getLevel(totalXP)
-  const lessonCount = content.feed.filter((item) => getLesson(item.id)).length
-  const filteredItems = filter === "lesson"
-    ? content.feed.filter((item) => getLesson(item.id))
-    : content.feed
+  const entries = buildEntries(content.feed)
+  const counts = {
+    all: entries.length,
+    materi: entries.filter((e) => e.kind === "materi").length,
+    quiz: entries.filter((e) => e.kind === "quiz").length,
+  }
+  const filteredItems = filter === "all" ? entries : entries.filter((e) => e.kind === filter)
 
   const careerLabel = careerLabels[careerTrack] || "Career Track"
 
@@ -123,7 +153,7 @@ ${url}`)
   }, [])
 
   // Handle filter change
-  const handleFilterChange = useCallback((newFilter: "all" | "lesson") => {
+  const handleFilterChange = useCallback((newFilter: Filter) => {
     setFilter(newFilter)
     setCurrentIndex(0)
     scrollToIndex(0)
@@ -162,9 +192,13 @@ ${url}`)
   const progress = Math.round((currentIndex / filteredItems.length) * 100)
 
   // Individual Card Component
-  const Card = ({ item, index }: { item: FeedItem; index: number }) => {
-    const isBookmarked = bookmarkedIds.has(item.id)
-    const lesson = getLesson(item.id)
+  const Card = ({ entry, index }: { entry: Entry; index: number }) => {
+    const item = entry.item
+    const isBookmarked = bookmarkedIds.has(entry.key)
+    const quiz = entry.kind === "quiz" ? entry.quiz : null
+    const lesson = quiz ? null : getLesson(item.id)
+    const chosen = quizAnswers[item.id]
+    const answered = chosen !== undefined
     const lessonSec = lesson ? Math.round(lessonSeconds(lesson) / 5) * 5 : 0
 
     return (
@@ -180,7 +214,9 @@ ${url}`)
         <div
           className="absolute inset-0 z-0"
           style={{
-            background: item.type === "video"
+            background: quiz
+              ? `linear-gradient(160deg, #FFD60A14 0%, #0A0A0A 55%)`
+              : item.type === "video"
               ? `linear-gradient(135deg, #1A1A1A 0%, #0A0A0A 100%)`
               : item.type === "skill"
               ? `linear-gradient(135deg, #FF4D1C15 0%, #0A0A0A 60%)`
@@ -189,7 +225,7 @@ ${url}`)
         />
 
         {/* Type Icon Watermark */}
-        {!lesson && item.type !== "video" && (
+        {!lesson && !quiz && item.type !== "video" && (
           <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none" style={{ opacity: 0.04 }}>
             {item.type === "skill" && <Sparkles className="w-48 h-48" />}
             {item.type === "article" && <BookOpen className="w-48 h-48" />}
@@ -232,46 +268,72 @@ ${url}`)
 
           {/* Filter Row (only on first card) */}
           {index === 0 && (
-            <div className="flex items-center gap-2 mt-1">
-              <button
-                onClick={() => handleFilterChange("all")}
-                className="rounded-full flex items-center justify-center transition-colors"
-                style={{
-                  fontFamily: "'Cabinet Grotesk', sans-serif",
-                  fontWeight: 500,
-                  fontSize: '13px',
-                  padding: '0 16px',
-                  minHeight: '40px',
-                  background: filter === "all" ? '#FF4D1C' : 'transparent',
-                  border: `1px solid ${filter === "all" ? '#FF4D1C' : '#444444'}`,
-                  color: filter === "all" ? '#FFFFFF' : '#888888'
-                }}
-              >
-                Semua ({content.feed.length})
-              </button>
-              {lessonCount > 0 && (
-              <button
-                onClick={() => handleFilterChange("lesson")}
-                className="rounded-full flex items-center justify-center transition-colors"
-                style={{
-                  fontFamily: "'Cabinet Grotesk', sans-serif",
-                  fontWeight: 500,
-                  fontSize: '13px',
-                  padding: '0 16px',
-                  minHeight: '40px',
-                  background: filter === "lesson" ? '#FF4D1C' : 'transparent',
-                  border: `1px solid ${filter === "lesson" ? '#FF4D1C' : '#444444'}`,
-                  color: filter === "lesson" ? '#FFFFFF' : '#888888'
-                }}
-              >
-                Micro-lesson ({lessonCount})
-              </button>
+            <div className="flex items-center gap-2 mt-1" role="radiogroup" aria-label="Filter konten">
+              {([
+                ["all", "Semua"],
+                ["materi", "Materi"],
+                ["quiz", "Quiz"],
+              ] as [Filter, string][]).map(([value, label]) =>
+                counts[value] > 0 ? (
+                  <button
+                    key={value}
+                    role="radio"
+                    aria-checked={filter === value}
+                    onClick={() => handleFilterChange(value)}
+                    className="rounded-full flex items-center justify-center transition-colors"
+                    style={{
+                      fontFamily: "'Cabinet Grotesk', sans-serif",
+                      fontWeight: 500,
+                      fontSize: '13px',
+                      padding: '0 14px',
+                      minHeight: '40px',
+                      background: filter === value ? '#FF4D1C' : 'transparent',
+                      border: `1px solid ${filter === value ? '#FF4D1C' : '#444444'}`,
+                      color: filter === value ? '#FFFFFF' : '#888888'
+                    }}
+                  >
+                    {label} ({counts[value]})
+                  </button>
+                ) : null
               )}
             </div>
           )}
         </div>
 
         {/* Center Content */}
+        {quiz ? (
+          <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-5 py-2 flex flex-col">
+            <div className="my-auto flex flex-col">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className="px-3 py-1 rounded-full text-xs uppercase tracking-wider flex items-center gap-1.5"
+                  style={{
+                    fontFamily: "'Cabinet Grotesk', sans-serif",
+                    fontWeight: 700,
+                    background: '#FFD60A20',
+                    color: '#FFD60A',
+                    border: '1px solid #FFD60A40'
+                  }}
+                >
+                  <Brain className="w-3.5 h-3.5" aria-hidden /> Cek pemahaman
+                </span>
+                {/* Dropped once answered so the explanation fits on short screens */}
+                {!answered && (
+                  <span style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#999999' }}>
+                    dari materi &ldquo;{item.title}&rdquo;
+                  </span>
+                )}
+              </div>
+              <h3
+                className="mt-2 mb-3"
+                style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontWeight: 800, fontSize: '20px', lineHeight: 1.3, color: '#FFFFFF' }}
+              >
+                {quiz.question}
+              </h3>
+              <QuizOptions quiz={quiz} answer={chosen} onAnswer={(choice) => answerQuiz(item.id, choice)} />
+            </div>
+          </div>
+        ) : (
         <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-8 py-2 overflow-hidden">
           {/* Type Badge (dropped on very short screens) */}
           <div className="mb-4 [@media(max-height:620px)]:hidden">
@@ -286,7 +348,7 @@ ${url}`)
               }}
             >
               {lesson
-                ? `▶ Micro-lesson · ±${lessonSec} dtk`
+                ? `▶ Materi · ±${lessonSec} dtk`
                 : item.type === "skill" ? "✦ SKILL OF THE DAY" : item.type === "video" ? "▶ VIDEO" : "📄 ARTICLE"}
             </span>
           </div>
@@ -310,7 +372,7 @@ ${url}`)
           {(lesson || item.type === "video") && (
             <button
               className="mb-4"
-              aria-label={lesson ? `Mulai micro-lesson: ${item.title}` : `Putar video: ${item.title}`}
+              aria-label={lesson ? `Putar materi: ${item.title}` : `Putar video: ${item.title}`}
               onClick={() => (lesson ? setPlayingId(item.id) : flash("Konten ini segera hadir"))}
               style={{
                 cursor: 'pointer'
@@ -347,9 +409,11 @@ ${url}`)
             </div>
           )}
         </div>
+        )}
 
         {/* Bottom Overlay */}
         <div className="relative z-10 shrink-0" style={{ padding: '8px 20px 16px' }}>
+          {!quiz && (<>
           {/* Content Title */}
           <h3
             style={{
@@ -389,6 +453,7 @@ ${url}`)
               {lesson ? `${lesson.slides.length} slide · ±${lessonSec} dtk` : "Segera hadir"} · {item.creator}
             </p>
           </div>
+          </>)}
 
           {/* Progress Bar */}
           <div className="mt-3 w-full">
@@ -411,23 +476,29 @@ ${url}`)
               >
                 {index + 1} / {filteredItems.length}
               </span>
-              <span
-                style={{
-                  fontFamily: "'Cabinet Grotesk', sans-serif",
-                  fontSize: '12px',
-                  color: '#FFD60A',
-                  fontWeight: 600
-                }}
-              >
-                +{item.xpReward} XP
-              </span>
+              {quiz && (
+                <span
+                  style={{
+                    fontFamily: "'Cabinet Grotesk', sans-serif",
+                    fontSize: '12px',
+                    color: answered ? (chosen === quiz.answer ? '#22C55E' : '#888888') : '#FFD60A',
+                    fontWeight: 600
+                  }}
+                >
+                  {!answered
+                    ? `Jawab benar: +${QUIZ_XP} XP`
+                    : chosen === quiz.answer
+                      ? `✓ +${QUIZ_XP} XP didapat`
+                      : "Tidak dapat XP"}
+                </span>
+              )}
             </div>
           </div>
 
           {/* Action Buttons Row */}
           <div className="flex items-center justify-center gap-6 mt-3">
             <button
-              onClick={() => handleBookmark(item.id)}
+              onClick={() => handleBookmark(entry.key)}
               aria-label={isBookmarked ? "Hapus dari simpanan" : "Simpan"}
               aria-pressed={isBookmarked}
               className="w-11 h-11 rounded-full flex items-center justify-center transition-all"
@@ -490,8 +561,8 @@ ${url}`)
     >
 
       {playingId && getLesson(playingId) && (() => {
-        const item = filteredItems.find((i) => i.id === playingId) ?? content.feed.find((i) => i.id === playingId)!
-        const idx = filteredItems.findIndex((i) => i.id === playingId)
+        const item = content.feed.find((i) => i.id === playingId)!
+        const idx = filteredItems.findIndex((e) => e.kind === "materi" && e.item.id === playingId)
         return (
           <LessonPlayer
             key={playingId}
@@ -539,8 +610,8 @@ ${url}`)
           scrollBehavior: 'smooth'
         }}
       >
-        {filteredItems.map((item, index) => (
-          <Card key={item.id} item={item} index={index} />
+        {filteredItems.map((entry, index) => (
+          <Card key={entry.key} entry={entry} index={index} />
         ))}
       </div>
 

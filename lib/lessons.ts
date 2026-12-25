@@ -281,8 +281,34 @@ const LESSONS: Record<string, Lesson> = {
   },
 }
 
-export function getLesson(feedItemId: string): Lesson | null {
+export type QuizSlide = Extract<LessonSlide, { kind: "quiz" }>
+
+/** XP for answering a feed quiz correctly (first attempt only). */
+export const QUIZ_XP = 20
+
+function rawLesson(feedItemId: string): Lesson | null {
   return LESSONS[feedItemId] ?? UX_LESSONS[feedItemId] ?? DM_LESSONS[feedItemId] ?? PM_LESSONS[feedItemId] ?? null
+}
+
+const materiCache = new Map<string, Lesson | null>()
+
+/**
+ * The watchable part of a lesson: every slide except the quiz. The quiz is
+ * shown as its own card further down the Feed (see getQuiz), so pressing ▶
+ * always means "sit back and watch".
+ */
+export function getLesson(feedItemId: string): Lesson | null {
+  if (!materiCache.has(feedItemId)) {
+    const lesson = rawLesson(feedItemId)
+    materiCache.set(feedItemId, lesson ? { slides: lesson.slides.filter((s) => s.kind !== "quiz") } : null)
+  }
+  return materiCache.get(feedItemId) ?? null
+}
+
+/** The lesson's quiz, answered inline on its own Feed card. */
+export function getQuiz(feedItemId: string): QuizSlide | null {
+  const slide = rawLesson(feedItemId)?.slides.find((s): s is QuizSlide => s.kind === "quiz")
+  return slide ?? null
 }
 
 /** Rough watch time, for the card label ("6 slide · ±45 dtk"). */
@@ -290,7 +316,7 @@ export function lessonSeconds(lesson: Lesson): number {
   return lesson.slides.reduce((sum, s) => sum + slideMs(s), 0) / 1000
 }
 
-/** How long a slide stays up before auto-advancing (quizzes wait for an answer). */
+/** How long a slide stays up before auto-advancing. */
 export function slideMs(slide: LessonSlide): number {
   const strings: string[] = []
   const collect = (v: unknown) => {

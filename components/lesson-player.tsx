@@ -22,21 +22,20 @@ interface LessonPlayerProps {
 /**
  * Story-style player for FYP micro-lessons.
  * Tap right = next, tap left = back, press-and-hold = pause, Esc = close.
- * Quiz slides wait for an answer; a summary screen follows the last slide.
+ * Plays straight through like a short video (quizzes live on their own Feed
+ * cards); a summary screen follows the last slide.
  */
 export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext, reserveTop = false }: LessonPlayerProps) {
   const slides = lesson.slides
   const [index, setIndex] = useState(0) // slides.length = finished screen
   const [progress, setProgress] = useState(0) // 0..1 within the current slide
   const [paused, setPaused] = useState(false)
-  const [answers, setAnswers] = useState<Record<number, number>>({})
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const held = useRef(false)
   const dialogRef = useRef<HTMLDivElement>(null)
 
   const finished = index >= slides.length
   const slide = finished ? null : slides[index]
-  const waitingForAnswer = slide?.kind === "quiz" && answers[index] === undefined
 
   const go = useCallback(
     (next: number) => {
@@ -46,10 +45,10 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
     [slides.length]
   )
 
-  // Auto-advance timer (paused while holding, on quizzes, and on the end screen)
+  // Auto-advance timer (paused while holding and on the end screen)
   useEffect(() => {
-    if (finished || paused || waitingForAnswer || !slide) return
-    const duration = slide.kind === "quiz" ? 3500 : slideMs(slide)
+    if (finished || paused || !slide) return
+    const duration = slideMs(slide)
     let start: number | null = null
     let raf = 0
     const from = progress
@@ -66,7 +65,7 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `progress` is only the resume point
-  }, [index, paused, waitingForAnswer, finished, go, slide])
+  }, [index, paused, finished, go, slide])
 
   // Keyboard + focus
   useEffect(() => {
@@ -98,7 +97,6 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
       setPaused(false)
       return
     }
-    if (waitingForAnswer) return
     const rect = e.currentTarget.getBoundingClientRect()
     const x = e.clientX - rect.left
     go(x < rect.width * 0.3 ? index - 1 : index + 1)
@@ -107,9 +105,6 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
     if (holdTimer.current) clearTimeout(holdTimer.current)
     if (held.current) setPaused(false)
   }
-
-  const correct = slides.reduce((n, s, i) => (s.kind === "quiz" && answers[i] === s.answer ? n + 1 : n), 0)
-  const quizCount = slides.filter((s) => s.kind === "quiz").length
 
   return (
     <div
@@ -173,22 +168,13 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
         <div key={index} className="min-h-full flex flex-col justify-center py-4 fyp-slide-in" aria-live="polite">
           {finished ? (
             <FinishedScreen
-              correct={correct}
-              quizCount={quizCount}
-              onReplay={() => {
-                setAnswers({})
-                go(0)
-              }}
+              onReplay={() => go(0)}
               onNext={onNext}
               onClose={onClose}
             />
           ) : (
             slide && (
-              <SlideView
-                slide={slide}
-                answer={answers[index]}
-                onAnswer={(choice) => setAnswers((a) => ({ ...a, [index]: choice }))}
-              />
+              <SlideView slide={slide} />
             )
           )}
         </div>
@@ -196,7 +182,7 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
 
       {!finished && (
         <p className="text-center pb-3" style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>
-          {paused ? "Dijeda · lepas untuk lanjut" : waitingForAnswer ? "Pilih jawaban untuk lanjut" : "Ketuk kanan untuk lanjut · tahan untuk jeda"}
+          {paused ? "Dijeda · lepas untuk lanjut" : "Ketuk kanan untuk lanjut · tahan untuk jeda"}
         </p>
       )}
 
@@ -211,7 +197,7 @@ export default function LessonPlayer({ lesson, title, skillTag, onClose, onNext,
   )
 }
 
-function SlideView({ slide, answer, onAnswer }: { slide: LessonSlide; answer?: number; onAnswer: (i: number) => void }) {
+function SlideView({ slide }: { slide: LessonSlide }) {
   const heading = (text: string) => (
     <h2 style={{ fontFamily: font, fontWeight: 800, fontSize: "26px", lineHeight: 1.2, letterSpacing: "-0.02em", color: "#FFFFFF" }}>{text}</h2>
   )
@@ -307,56 +293,8 @@ function SlideView({ slide, answer, onAnswer }: { slide: LessonSlide; answer?: n
         </>
       )
 
-    case "quiz": {
-      const answered = answer !== undefined
-      return (
-        <>
-          <p style={{ fontFamily: font, fontSize: "13px", fontWeight: 700, letterSpacing: "0.1em", color: "#FFD60A" }}>KUIS CEPAT</p>
-          <h2 className="mt-2" style={{ fontFamily: font, fontWeight: 800, fontSize: "22px", lineHeight: 1.3, color: "#FFFFFF" }}>
-            {slide.question}
-          </h2>
-          <div className="mt-5 flex flex-col gap-2.5">
-            {slide.options.map((option, i) => {
-              const isAnswer = i === slide.answer
-              const isChosen = i === answer
-              const state = !answered ? "idle" : isAnswer ? "right" : isChosen ? "wrong" : "muted"
-              return (
-                <button
-                  key={i}
-                  // Stop the tap from also counting as "next slide".
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onPointerUp={(e) => e.stopPropagation()}
-                  onClick={() => !answered && onAnswer(i)}
-                  disabled={answered}
-                  className="w-full text-left px-4 rounded-xl flex items-center gap-3 transition-colors"
-                  style={{
-                    minHeight: "52px",
-                    fontFamily: /[()"=.]/.test(option) ? mono : font,
-                    fontSize: "15px",
-                    fontWeight: 600,
-                    color: state === "muted" ? "#999999" : "#FFFFFF",
-                    background: state === "right" ? "rgba(34,197,94,0.18)" : state === "wrong" ? "rgba(239,68,68,0.18)" : "#181818",
-                    border: `1px solid ${state === "right" ? "#22C55E" : state === "wrong" ? "#EF4444" : "#333333"}`,
-                  }}
-                >
-                  <span className="flex-1">{option}</span>
-                  {state === "right" && <Check className="w-5 h-5 shrink-0" color="#22C55E" />}
-                  {state === "wrong" && <X className="w-5 h-5 shrink-0" color="#EF4444" />}
-                </button>
-              )
-            })}
-          </div>
-          {answered && (
-            <p className="mt-4" role="status" style={{ fontFamily: font, fontSize: "15px", lineHeight: 1.5, color: "#E5E5E5" }}>
-              <strong style={{ color: answer === slide.answer ? "#22C55E" : "#FF8C42" }}>
-                {answer === slide.answer ? "Benar! " : "Belum tepat. "}
-              </strong>
-              {slide.explain}
-            </p>
-          )}
-        </>
-      )
-    }
+    case "quiz":
+      return null // shown as its own Feed card instead
   }
 }
 
@@ -409,14 +347,10 @@ function TableView({ table }: { table: LessonTable }) {
 }
 
 function FinishedScreen({
-  correct,
-  quizCount,
   onReplay,
   onNext,
   onClose,
 }: {
-  correct: number
-  quizCount: number
   onReplay: () => void
   onNext?: () => void
   onClose: () => void
@@ -429,11 +363,9 @@ function FinishedScreen({
       <h2 className="mt-5" style={{ fontFamily: font, fontWeight: 800, fontSize: "28px", color: "#FFFFFF" }}>
         Lesson selesai
       </h2>
-      {quizCount > 0 && (
-        <p className="mt-2" style={{ fontFamily: font, fontSize: "16px", color: "#DDDDDD" }}>
-          Kuis: {correct}/{quizCount} benar
-        </p>
-      )}
+      <p className="mt-2" style={{ fontFamily: font, fontSize: "15px", lineHeight: 1.5, color: "#DDDDDD" }}>
+        Kuis materi ini muncul di Feed setelah satu konten lagi. Jawab benar untuk dapat XP.
+      </p>
       <div className="mt-8 w-full flex flex-col gap-3">
         {onNext && (
           <button

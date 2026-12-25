@@ -13,8 +13,11 @@ import {
 } from "react"
 import { UserProgress, DEFAULT_PROGRESS, getCareerContent, computeXP } from "@/lib/content"
 import { createClient } from "@/lib/supabase/client"
+import { getQuiz, QUIZ_XP } from "@/lib/lessons"
 
 const STORAGE_KEY = "fyp-quest-progress"
+/** Feed quiz answers (feed item id → chosen option), per account. */
+const QUIZ_KEY_PREFIX = "fyp-quiz-answers:"
 
 /**
  * Quest completion state.
@@ -24,7 +27,10 @@ const STORAGE_KEY = "fyp-quest-progress"
  *   localStorage is not touched, so accounts on one device never mix.
  * - Local mode (userId null: no Supabase env vars, or ?demo=1): localStorage.
  *
- * XP and stats are always derived from completedTasks (see computeXP).
+ * XP and stats are always derived from completedTasks (see computeXP), plus
+ * QUIZ_XP per Feed quiz answered correctly. Quiz answers are kept in
+ * localStorage (per account) for now: the task_completions table only accepts
+ * quest task ids, so they don't sync across devices yet.
  */
 function useQuestProgressState(userId: string | null) {
   const cloud = userId !== null
@@ -33,6 +39,42 @@ function useQuestProgressState(userId: string | null) {
   const [syncError, setSyncError] = useState<string | null>(null)
   // Serialises writes per task so a quick complete → undo lands in order.
   const pending = useRef(new Map<string, Promise<void>>())
+  const quizKey = QUIZ_KEY_PREFIX + (userId ?? "local")
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({})
+  const [quizHydrated, setQuizHydrated] = useState(false)
+
+  // ---- Feed quiz answers (local) ------------------------------------------
+  useEffect(() => {
+    setQuizHydrated(false)
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(quizKey) ?? "{}")
+      const valid =
+        parsed && typeof parsed === "object" && Object.values(parsed).every((v) => Number.isInteger(v))
+      setQuizAnswers(valid ? (parsed as Record<string, number>) : {})
+    } catch {
+      setQuizAnswers({})
+    }
+    setQuizHydrated(true)
+  }, [quizKey])
+
+  useEffect(() => {
+    if (!quizHydrated) return
+    try {
+      localStorage.setItem(quizKey, JSON.stringify(quizAnswers))
+    } catch (error) {
+      console.error("Failed to save quiz answers:", error)
+    }
+  }, [quizKey, quizAnswers, quizHydrated])
+
+  /** Locks in the first answer only, so retrying can't farm XP. */
+  const answerQuiz = useCallback((quizId: string, choice: number) => {
+    setQuizAnswers((prev) => (quizId in prev ? prev : { ...prev, [quizId]: choice }))
+  }, [])
+
+  const quizXP = useMemo(
+    () => Object.entries(quizAnswers).filter(([id, choice]) => getQuiz(id)?.answer === choice).length * QUIZ_XP,
+    [quizAnswers]
+  )
 
   // ---- Load ------------------------------------------------------------
   useEffect(() => {
@@ -179,7 +221,7 @@ function useQuestProgressState(userId: string | null) {
     [progress.completedTasks]
   )
 
-  const totalXP = useMemo(() => computeXP(progress.completedTasks), [progress.completedTasks])
+  const totalXP = useMemo(() => computeXP(progress.completedTasks) + quizXP, [progress.completedTasks, quizXP])
 
   return {
     progress,
@@ -193,6 +235,8 @@ function useQuestProgressState(userId: string | null) {
     isTaskCompleted,
     resetProgress,
     getStats,
+    quizAnswers,
+    answerQuiz,
   }
 }
 
