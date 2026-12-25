@@ -1,9 +1,10 @@
 "use client"
 
-import { useState } from "react"
-import { ArrowLeft, ExternalLink, Briefcase, Info } from "lucide-react"
+import { useId, useState } from "react"
+import { ArrowLeft, ExternalLink, Briefcase, Info, Check } from "lucide-react"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
-import { goalLabel, jobLevelForGoal, type LearnerGoal } from "@/lib/learner"
+import { goalLabel, type LearnerGoal } from "@/lib/learner"
+import { JOB_LEVEL_OPTIONS, JOB_PLATFORMS, jobLevelsForGoal, toggleJobLevel, type JobLevel } from "@/lib/job-search"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
@@ -15,66 +16,21 @@ const ROLES: Record<string, string[]> = {
   "product-manager": ["Product Manager", "Associate Product Manager", "Product Owner"],
 }
 
-type Level = "entry" | "intern"
-
-const slug = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-
-/**
- * Deep links into the public search pages of real job sites. FYP does not
- * scrape, filter or partner with any of them — the user lands on live results.
- */
-const PLATFORMS: {
-  id: string
-  name: string
-  note: string
-  url: (role: string, level: Level) => string
-}[] = [
-  {
-    id: "linkedin",
-    name: "LinkedIn",
-    note: "Paling banyak lowongan perusahaan besar & startup",
-    url: (role, level) =>
-      `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(role)}&location=Indonesia&f_E=${level === "intern" ? 1 : 2}`,
-  },
-  {
-    id: "glints",
-    name: "Glints",
-    note: "Banyak startup Indonesia & program magang",
-    url: (role, level) =>
-      `https://glints.com/id/opportunities/jobs/explore?keyword=${encodeURIComponent(level === "intern" ? `${role} intern` : role)}&country=ID&locationName=All+Cities%2FProvinces`,
-  },
-  {
-    id: "jobstreet",
-    name: "JobStreet",
-    note: "Lowongan dari berbagai industri di seluruh Indonesia",
-    url: (role, level) => `https://id.jobstreet.com/id/${slug(level === "intern" ? `${role} intern` : role)}-jobs`,
-  },
-  {
-    id: "kalibrr",
-    name: "Kalibrr",
-    note: "Fokus talenta muda & fresh graduate",
-    url: (role, level) => `https://www.kalibrr.com/id-ID/home/te/${slug(level === "intern" ? `${role} intern` : role)}/1`,
-  },
-]
-
 interface JobPortalScreenProps {
   careerTrack: string
   trackLabel: string
   onBack: () => void
   /** Opens the Skill Portfolio (or explains why it needs an account). */
   onOpenPortfolio: () => void
-  /** Goal from onboarding: picks the level shown first. */
+  /** Goal from onboarding: sets the starting level filter (the parent remounts on change). */
   goal?: LearnerGoal | null
 }
 
 export default function JobPortalScreen({ careerTrack, trackLabel, onBack, onOpenPortfolio, goal }: JobPortalScreenProps) {
   const roles = ROLES[careerTrack] ?? ROLES["data-analyst"]
   const [role, setRole] = useState(roles[0])
-  const [level, setLevel] = useState<Level>(jobLevelForGoal(goal))
+  const [levels, setLevels] = useState<JobLevel[]>(() => jobLevelsForGoal(goal))
+  const levelHeading = useId()
   const { isHydrated, getStats } = useQuestProgress()
   const stats = getStats(careerTrack)
 
@@ -114,34 +70,47 @@ export default function JobPortalScreen({ careerTrack, trackLabel, onBack, onOpe
         ))}
       </div>
 
-      {/* Level */}
-      <p className="mb-2" style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", color: "#999999" }}>
+      {/* Level: several can be picked; none = all levels */}
+      <p id={levelHeading} className="mb-2" style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", color: "#999999" }}>
         LEVEL
       </p>
-      <div className={`flex gap-2 ${goal ? "mb-2" : "mb-6"}`} role="radiogroup" aria-label="Level">
-        {(
-          [
-            ["entry", "Entry level"],
-            ["intern", "Magang"],
-          ] as [Level, string][]
-        ).map(([value, label]) => (
-          <button key={value} role="radio" aria-checked={level === value} onClick={() => setLevel(value)} className="rounded-full" style={chip(level === value)}>
-            {label}
-          </button>
-        ))}
+      <div className="flex flex-wrap gap-2 mb-2" role="group" aria-labelledby={levelHeading}>
+        {JOB_LEVEL_OPTIONS.map((option) => {
+          const checked = levels.includes(option.id)
+          return (
+            <label key={option.id} className="relative cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => setLevels((prev) => toggleJobLevel(prev, option.id))}
+                className="peer sr-only"
+              />
+              <span
+                className="rounded-full flex items-center gap-1.5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#FFD60A]"
+                style={chip(checked)}
+              >
+                {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden />}
+                {option.label}
+              </span>
+            </label>
+          )
+        })}
       </div>
-      {goal && (
-        <p className="mb-6" style={{ fontFamily: font, fontSize: "13px", color: "#999999" }}>
-          Dipilihkan {jobLevelForGoal(goal) === "intern" ? "Magang" : "Entry level"} sesuai tujuanmu: {goalLabel(goal)}
-        </p>
-      )}
+      <p className="mb-6" style={{ fontFamily: font, fontSize: "13px", lineHeight: 1.5, color: "#AAAAAA" }}>
+        {goal ? `Pilihan awal untuk tujuan ${goalLabel(goal)}. Kamu bisa mengubahnya. ` : ""}
+        {levels.length === 0
+          ? "Tanpa filter level: semua lowongan ditampilkan."
+          : levels.length === 1 && levels[0] === "intern"
+            ? "LinkedIn memakai filter Magang; situs lain mencari dengan kata “intern”."
+            : "Filter level hanya diterapkan di LinkedIn; situs lain menampilkan semua level."}
+      </p>
 
       {/* Platforms */}
       <div className="flex flex-col gap-3 mb-6">
-        {PLATFORMS.map((p) => (
+        {JOB_PLATFORMS.map((p) => (
           <a
             key={p.id}
-            href={p.url(role, level)}
+            href={p.url(role, levels)}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-3 p-4 rounded-xl transition-colors active:bg-[#242424]"

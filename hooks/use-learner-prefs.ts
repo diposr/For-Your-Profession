@@ -3,64 +3,116 @@
 import { useCallback, useEffect, useState } from "react"
 import type { User } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/client"
-import { parseLearnerPrefs, type LearnerPrefs } from "@/lib/learner"
+import { EMPTY_PREFS, prefsFromMetadata, type LearnerPrefs, type PartialLearnerPrefs } from "@/lib/learner"
+import {
+  SAVE_ERRORS,
+  readSkipped,
+  readStoredPrefs,
+  saveAccountPrefs,
+  writeSkipped,
+  writeStoredPrefs,
+  type SaveResult,
+  type StorageLike,
+} from "@/lib/learner-persistence"
 
-const STORAGE_KEY = "fyp-learner-prefs"
+export type { SaveResult }
 
-export type SaveResult = { ok: true } | { ok: false; error: string }
+/** "off" = demo mode: nothing is read from or written to storage. */
+export type LearnerPrefsMode = "cloud" | "local" | "off"
+
+function browserStorage(): StorageLike | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage
+  } catch {
+    return null // storage blocked (e.g. some private modes)
+  }
+}
+
+const same = (a: PartialLearnerPrefs, b: PartialLearnerPrefs) => a.level === b.level && a.goal === b.goal
 
 /**
- * The learner's level and goal from onboarding.
- * Signed in: kept in the account's Supabase user metadata (no extra table).
- * Local mode: kept in localStorage.
+ * The learner's level and goal.
+ *  - cloud: the account's Supabase user_metadata (fyp_level, fyp_goal)
+ *  - local: localStorage, scoped to the local profile
+ *  - off:   nothing (demo mode keeps its own in-memory copy)
+ * Values may be partial for accounts created before onboarding asked them.
  */
-export function useLearnerPrefs({ cloud, user }: { cloud: boolean; user: User | null }) {
-  const [local, setLocal] = useState<LearnerPrefs | null>(null)
-  const [hydrated, setHydrated] = useState(false)
-  // Shown right after saving, before Supabase reports the updated user.
+export function useLearnerPrefs({ mode, user }: { mode: LearnerPrefsMode; user: User | null }) {
+  const scope = mode === "local" ? "local" : mode === "cloud" ? user?.id ?? null : null
+  const [local, setLocal] = useState<PartialLearnerPrefs>(EMPTY_PREFS)
+  const [localReady, setLocalReady] = useState(false)
+  // Confirmed by Supabase; shown until the auth hook reports the updated user.
   const [saved, setSaved] = useState<{ userId: string; prefs: LearnerPrefs } | null>(null)
+  const [skip, setSkip] = useState<{ scope: string; value: boolean } | null>(null)
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) setLocal(parseLearnerPrefs(JSON.parse(raw)))
-    } catch {
-      // Corrupt storage: treat as not set; onboarding asks again.
-    }
-    setHydrated(true)
-  }, [])
+    const storage = browserStorage()
+    if (mode === "local" && storage) setLocal(readStoredPrefs(storage, "local"))
+    setLocalReady(true)
+  }, [mode])
 
-  const fromAccount = user
-    ? saved?.userId === user.id
-      ? saved.prefs
-      : parseLearnerPrefs({ level: user.user_metadata?.fyp_level, goal: user.user_metadata?.fyp_goal })
-    : null
-  const prefs = cloud ? fromAccount : local
+  useEffect(() => {
+    if (!scope) return
+    const storage = browserStorage()
+    setSkip({ scope, value: storage ? readSkipped(storage, scope) : false })
+  }, [scope])
+
+  const fromMetadata = user ? prefsFromMetadata(user.user_metadata) : EMPTY_PREFS
+  const pending = user && saved?.userId === user.id ? saved.prefs : null
+  // Drop the optimistic copy once the session's user carries the same values.
+  const caughtUp = Boolean(pending && same(pending, fromMetadata))
+  useEffect(() => {
+    if (caughtUp) setSaved(null)
+  }, [caughtUp])
+
+  const prefs: PartialLearnerPrefs =
+    mode === "cloud" ? pending ?? fromMetadata : mode === "local" ? local : EMPTY_PREFS
+  const skipped = scope !== null && skip?.scope === scope && skip.value
+  const hydrated = localReady && (scope === null || skip?.scope === scope)
+
+  const setSkipped = useCallback((target: string, value: boolean) => {
+    const storage = browserStorage()
+    if (storage) writeSkipped(storage, target, value)
+    setSkip({ scope: target, value })
+  }, [])
 
   const save = useCallback(
     async (next: LearnerPrefs): Promise<SaveResult> => {
-      if (cloud) {
-        if (!user) return { ok: false, error: "Sesi berakhir. Silakan masuk lagi." }
-        const { error } = await createClient().auth.updateUser({
-          data: { fyp_level: next.level, fyp_goal: next.goal },
-        })
-        if (error) {
-          console.error("[FYP] Saving learner prefs failed:", error.message)
-          return { ok: false, error: "Gagal menyimpan. Coba lagi." }
+      if (mode === "cloud") {
+        if (!user) return { ok: false, error: SAVE_ERRORS.session }
+        const online = typeof navigator === "undefined" ? true : navigator.onLine
+        const result = await saveAccountPrefs(createClient().auth, next, online)
+        if (!result.ok) {
+          console.error("[FYP] Saving learner prefs failed:", result.error)
+          return result
         }
-        setSaved({ userId: user.id, prefs: next })
-        return { ok: true }
+        setSaved({ userId: user.id, prefs: result.prefs })
+        setSkipped(user.id, false)
+        return result
       }
-      setLocal(next)
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-      } catch {
-        // Storage full or blocked: keep it for this session only.
+      if (mode === "local") {
+        const storage = browserStorage()
+        const result = storage ? writeStoredPrefs(storage, "local", next) : { ok: false as const, error: SAVE_ERRORS.generic }
+        if (result.ok) {
+          setLocal(result.prefs)
+          setSkipped("local", false)
+        }
+        return result
       }
-      return { ok: true }
+      return { ok: false, error: SAVE_ERRORS.generic }
     },
-    [cloud, user]
+    [mode, user, setSkipped]
   )
 
-  return { prefs, hydrated, save }
+  /** "Nanti saja": stop asking on this device until the learner opens it again. */
+  const skipForNow = useCallback(() => {
+    if (scope) setSkipped(scope, true)
+  }, [scope, setSkipped])
+
+  /** Re-open the questions that are still missing (Profile reminder). */
+  const resume = useCallback(() => {
+    if (scope) setSkipped(scope, false)
+  }, [scope, setSkipped])
+
+  return { prefs, hydrated, skipped, save, skipForNow, resume }
 }

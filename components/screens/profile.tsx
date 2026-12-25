@@ -6,7 +6,7 @@ import { getCareerContent, getLevel, getBadgeStatus } from "@/lib/content"
 import PortfolioScreen from "@/components/screens/portfolio"
 import JobPortalScreen from "@/components/screens/job-portal"
 import LearnerSettingsScreen from "@/components/screens/learner-settings"
-import { levelLabel, type LearnerPrefs } from "@/lib/learner"
+import { EMPTY_PREFS, goalLabel, levelLabel, type LearnerPrefs, type PartialLearnerPrefs } from "@/lib/learner"
 import type { SaveResult } from "@/hooks/use-learner-prefs"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
@@ -20,10 +20,13 @@ interface ProfileScreenProps {
   onSignOut?: () => void | Promise<void>
   /** Called after the user renames themself in the portfolio editor. */
   onDisplayNameChange?: (name: string) => void
-  /** Level + goal from onboarding. */
-  learnerPrefs?: LearnerPrefs | null
-  /** Saves a new level/goal; missing in demo mode. */
+  /** Level + goal from onboarding (either may be unset). */
+  learnerPrefs?: PartialLearnerPrefs
+  /** Saves a new level/goal (demo mode: applied for this visit only). */
   onLearnerPrefsChange?: (prefs: LearnerPrefs) => Promise<SaveResult>
+  isDemo?: boolean
+  /** Shown as a reminder when level/goal were skipped: re-opens the missing questions. */
+  onCompleteLearnerPrefs?: () => void
 }
 
 function initialsOf(name: string): string {
@@ -32,7 +35,16 @@ function initialsOf(name: string): string {
   return letters.toUpperCase() || "?"
 }
 
-export default function ProfileScreen({ careerTrack, displayName, onSignOut, onDisplayNameChange, learnerPrefs, onLearnerPrefsChange }: ProfileScreenProps) {
+export default function ProfileScreen({
+  careerTrack,
+  displayName,
+  onSignOut,
+  onDisplayNameChange,
+  learnerPrefs = EMPTY_PREFS,
+  onLearnerPrefsChange,
+  isDemo = false,
+  onCompleteLearnerPrefs,
+}: ProfileScreenProps) {
   const [view, setView] = useState<"main" | "portfolio" | "jobs" | "learner">("main")
   const [portfolioNotice, setPortfolioNotice] = useState(false)
   const badgesRef = useRef<HTMLDivElement>(null)
@@ -65,8 +77,10 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
       id: "learner",
       label: "Level & Tujuan",
       icon: <Gauge className="w-5 h-5" color="#FF8C42" />,
-      badge: learnerPrefs ? levelLabel(learnerPrefs.level) : undefined,
-      onClick: () => setView("learner"),
+      badge: learnerPrefs.level ? levelLabel(learnerPrefs.level) : "Belum diatur",
+      badgeAccent: !learnerPrefs.level || !learnerPrefs.goal,
+      detail: learnerPrefs.goal ? `Tujuan: ${goalLabel(learnerPrefs.goal)}` : "Tujuan belum diatur",
+      onClick: onLearnerPrefsChange ? () => setView("learner") : undefined,
     },
     { id: "share", label: "Bagikan Portofolio", icon: <Share2 className="w-5 h-5" color="#FF8C42" />, onClick: openPortfolio },
     {
@@ -84,14 +98,23 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
     ...(onSignOut
       ? [{ id: "sign-out", label: "Keluar", icon: <LogOut className="w-5 h-5" color="#FF8C42" />, onClick: onSignOut }]
       : []),
-  ] as { id: string; label: string; icon: React.ReactNode; badge?: string; onClick?: () => void | Promise<void> }[]
+  ] as {
+    id: string
+    label: string
+    icon: React.ReactNode
+    badge?: string
+    badgeAccent?: boolean
+    detail?: string
+    onClick?: () => void | Promise<void>
+  }[]
 
   if (view === "jobs") {
     return (
       <JobPortalScreen
+        key={learnerPrefs.goal ?? "none"}
         careerTrack={careerTrack}
         trackLabel={content.levelTitle}
-        goal={learnerPrefs?.goal}
+        goal={learnerPrefs.goal}
         onBack={() => setView("main")}
         onOpenPortfolio={() => {
           if (signedIn) setView("portfolio")
@@ -104,8 +127,8 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
     )
   }
 
-  if (view === "learner") {
-    return <LearnerSettingsScreen prefs={learnerPrefs ?? null} onSave={onLearnerPrefsChange} onBack={() => setView("main")} />
+  if (view === "learner" && onLearnerPrefsChange) {
+    return <LearnerSettingsScreen prefs={learnerPrefs} onSave={onLearnerPrefsChange} onBack={() => setView("main")} isDemo={isDemo} />
   }
 
   if (view === "portfolio") {
@@ -455,6 +478,29 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
         </div>
       </div>
 
+      {/* Reminder after "Nanti saja": non-blocking, re-opens only the missing questions */}
+      {onCompleteLearnerPrefs && (
+        <div
+          className="mb-4 p-4 rounded-xl flex items-center gap-3"
+          style={{ background: 'rgba(255,140,66,0.08)', border: '1px solid rgba(255,140,66,0.35)' }}
+        >
+          <p className="flex-1" style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '13px', lineHeight: 1.45, color: '#DDDDDD' }}>
+            {!learnerPrefs.level && !learnerPrefs.goal
+              ? "Level dan tujuanmu belum diatur, jadi Feed masih memakai urutan umum."
+              : !learnerPrefs.level
+                ? "Levelmu belum diatur, jadi Feed masih memakai urutan umum."
+                : "Tujuanmu belum diatur, jadi Job Portal belum punya pilihan awal."}
+          </p>
+          <button
+            onClick={onCompleteLearnerPrefs}
+            className="shrink-0 px-3 rounded-lg"
+            style={{ minHeight: '40px', fontFamily: "'Cabinet Grotesk', sans-serif", fontWeight: 700, fontSize: '13px', color: '#FFFFFF', background: '#CC3B10' }}
+          >
+            Lengkapi
+          </button>
+        </div>
+      )}
+
       {/* Menu List */}
       <div
         className="flex flex-col overflow-hidden"
@@ -479,23 +525,30 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
           >
             <div className="flex items-center gap-3">
               {item.icon}
-              <span
-                style={{
-                  fontFamily: "'Cabinet Grotesk', sans-serif",
-                  fontWeight: 500,
-                  fontSize: '14px',
-                  color: soon ? '#999999' : '#FAFAFA'
-                }}
-              >
-                {item.label}
+              <span className="flex flex-col items-start text-left">
+                <span
+                  style={{
+                    fontFamily: "'Cabinet Grotesk', sans-serif",
+                    fontWeight: 500,
+                    fontSize: '14px',
+                    color: soon ? '#999999' : '#FAFAFA'
+                  }}
+                >
+                  {item.label}
+                </span>
+                {item.detail && (
+                  <span style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#AAAAAA' }}>
+                    {item.detail}
+                  </span>
+                )}
               </span>
               {item.badge && (
                 <span
                   className="px-2 py-[2px] rounded-full text-xs ml-1"
                   style={{
                     fontFamily: "'Cabinet Grotesk', sans-serif",
-                    background: '#2A2A2A',
-                    color: '#FAFAFA',
+                    background: item.badgeAccent ? '#FF8C4226' : '#2A2A2A',
+                    color: item.badgeAccent ? '#FF8C42' : '#FAFAFA',
                     fontWeight: 700
                   }}
                 >

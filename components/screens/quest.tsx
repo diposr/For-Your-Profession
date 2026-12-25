@@ -6,12 +6,16 @@ import { getCareerContent, getCapstone, getLevel, isCapstoneTask, QuestTask } fr
 import { getMySubmission, type Submission } from "@/app/actions/submissions"
 import CapstoneSheet from "@/components/capstone-sheet"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
+import { levelLabel, type LearnerLevel } from "@/lib/learner"
+import { QUEST_GUIDANCE, recommendQuestTask } from "@/lib/quest-level"
 
 interface QuestScreenProps {
   careerTrack: string
   isFullscreen?: boolean
   /** Jump to a task's card in the Feed. */
   onOpenInFeed?: (feedKey: string) => void
+  /** From onboarding: adds level guidance and a suggested first task. */
+  learnerLevel?: LearnerLevel | null
 }
 
 const taskTypeIcons: Record<string, React.FC<any>> = {
@@ -30,7 +34,7 @@ const taskTypeLabels: Record<string, string> = {
   share: "Bagikan",
 }
 
-export default function QuestScreen({ careerTrack, onOpenInFeed }: QuestScreenProps) {
+export default function QuestScreen({ careerTrack, onOpenInFeed, learnerLevel }: QuestScreenProps) {
   const content = getCareerContent(careerTrack)
   const { totalXP, isHydrated, isCloud, syncError, clearSyncError, completeTask, uncompleteTask, isTaskCompleted, getStats } = useQuestProgress()
   const { level } = getLevel(totalXP)
@@ -63,6 +67,9 @@ export default function QuestScreen({ careerTrack, onOpenInFeed }: QuestScreenPr
   }
 
   const stats = getStats(careerTrack)
+  // Same Quest for every level; the level only adds guidance and a suggestion.
+  const guidance = learnerLevel ? QUEST_GUIDANCE[learnerLevel] : null
+  const recommendation = isHydrated ? recommendQuestTask(content.weeklyQuest.days, learnerLevel, isTaskCompleted) : null
   const xpEarned = content.weeklyQuest.days
     .flatMap((day) => day.tasks)
     .filter((t) => isTaskCompleted(t.id))
@@ -191,6 +198,47 @@ export default function QuestScreen({ careerTrack, onOpenInFeed }: QuestScreenPr
           </div>
         </div>
       </div>
+
+      {/* Level guidance + suggested task (from the existing Quest tasks) */}
+      {guidance && learnerLevel && (
+        <div className="mb-6 p-4" style={{ background: '#1C1C1C', border: '1px solid #2A2A2A', borderRadius: '12px' }}>
+          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+            <span
+              className="px-2 py-0.5 rounded-full"
+              style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontWeight: 700, fontSize: '12px', color: '#0A0A0A', background: '#FF8C42' }}
+            >
+              {guidance.mode}
+            </span>
+            <span style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#AAAAAA' }}>
+              Level: {levelLabel(learnerLevel)}
+            </span>
+          </div>
+          <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '13px', lineHeight: 1.5, color: '#CCCCCC' }}>
+            {guidance.summary}
+          </p>
+          {recommendation && (
+            <div className="mt-3 pt-3 flex items-center gap-3" style={{ borderTop: '0.5px solid #2A2A2A' }}>
+              <div className="flex-1 min-w-0">
+                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#AAAAAA' }}>
+                  {recommendation.atLevel ? 'Disarankan untuk levelmu' : 'Berikutnya'} · {recommendation.day.dayLabel}
+                </p>
+                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '14px', fontWeight: 700, lineHeight: 1.3, color: '#FAFAFA' }}>
+                  {recommendation.task.title}
+                </p>
+              </div>
+              {onOpenInFeed && (
+                <button
+                  onClick={() => onOpenInFeed(recommendation.task.feedKey!)}
+                  className="shrink-0 px-3 rounded-lg"
+                  style={{ minHeight: '40px', fontFamily: "'Cabinet Grotesk', sans-serif", fontWeight: 700, fontSize: '13px', color: '#FFFFFF', background: '#CC3B10' }}
+                >
+                  Buka di Feed
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 7-Day Quest Section */}
       <div className="mb-6">
@@ -379,6 +427,20 @@ export default function QuestScreen({ careerTrack, onOpenInFeed }: QuestScreenPr
                             >
                               {task.description}
                             </p>
+                            {guidance && task.type === "build" && !isCapstone && (
+                              <p
+                                style={{
+                                  fontFamily: "'Cabinet Grotesk', sans-serif",
+                                  fontSize: '12px',
+                                  color: '#FF8C42',
+                                  marginTop: '-4px',
+                                  marginBottom: '8px',
+                                  lineHeight: '1.4'
+                                }}
+                              >
+                                {guidance.mode}: {guidance.build}
+                              </p>
+                            )}
                             {isCapstone && capstone && (
                               <div
                                 className="mb-2 p-2.5 rounded-md"

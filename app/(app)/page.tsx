@@ -4,13 +4,14 @@ import { useEffect, useState } from "react"
 import { useAppState } from "@/hooks/use-app-state"
 import { useDemoMode } from "@/hooks/use-demo-mode"
 import { useAuth } from "@/hooks/use-auth"
-import { useLearnerPrefs } from "@/hooks/use-learner-prefs"
-import { levelLabel, type LearnerPrefs } from "@/lib/learner"
+import { useLearnerPrefs, type SaveResult } from "@/hooks/use-learner-prefs"
+import { SAVE_ERRORS } from "@/lib/learner-persistence"
+import { EMPTY_PREFS, levelChangeNotice, missingPrefs, type LearnerLevel, type LearnerPrefs, type PartialLearnerPrefs } from "@/lib/learner"
 import { QuestProgressProvider } from "@/hooks/use-quest-progress"
 import { clearAllDrafts } from "@/lib/drafts"
 import { updateCareerTrack } from "@/app/actions/profile"
 import AuthScreen from "@/components/screens/auth"
-import OnboardingScreen from "@/components/screens/onboarding"
+import OnboardingScreen, { type OnboardingResult } from "@/components/screens/onboarding"
 import FeedScreen from "@/components/screens/feed"
 import QuestScreen from "@/components/screens/quest"
 import ProfileScreen from "@/components/screens/profile"
@@ -135,27 +136,39 @@ export default function FYPApp() {
     : cloud
       ? auth.profile?.careerTrack ?? null
       : appState.selectedCareer
-  // Level + goal from onboarding (demo mode uses ?level= / ?goal=)
-  const learner = useLearnerPrefs({ cloud, user: auth.user })
-  const learnerPrefs = demo.isDemo ? demo.learnerPrefs : learner.prefs
-  // Onboarded before level/goal existed: ask just those two questions.
-  const needsLearnerPrefs = !demo.isDemo && hasOnboarded && !learnerPrefs
-  // "Feed disusun untuk level …": shown once on the Feed after onboarding, a
-  // level change, or opening the demo; cleared after it has been on screen.
-  const [feedNotice, setFeedNotice] = useState<string | null>(null)
-  const announceLevel = (prefs: LearnerPrefs) => setFeedNotice(`Feed disusun untuk level: ${levelLabel(prefs.level)}`)
-  const demoLevel = demo.isDemo ? demo.learnerPrefs.level : null
+  // Level + goal from onboarding. Demo mode uses ?level= / ?goal= and keeps
+  // any change in memory only; local mode uses localStorage; signed-in
+  // accounts use Supabase user_metadata.
+  const learner = useLearnerPrefs({ mode: demo.isDemo ? "off" : cloud ? "cloud" : "local", user: auth.user })
+  const learnerPrefs: PartialLearnerPrefs = demo.isDemo ? demo.learnerPrefs : learner.prefs
+  const missing = missingPrefs(learnerPrefs)
+  // Onboarded before level/goal existed: ask only what is missing, unless
+  // they chose "Nanti saja" (then the Feed keeps its default order).
+  const needsLearnerPrefs = !demo.isDemo && hasOnboarded && missing.length > 0 && !learner.skipped
+
+  // "Feed disusun untuk level: …": only after a successful change of level,
+  // shown at the bottom of the Feed for ~3 s. Never on page load.
+  const [levelNotice, setLevelNotice] = useState<string | null>(null)
+  const announce = (previous: LearnerLevel | null, next: LearnerLevel) => {
+    const text = levelChangeNotice(previous, next)
+    if (text) setLevelNotice(text)
+  }
   useEffect(() => {
-    if (demoLevel) setFeedNotice(`Feed disusun untuk level: ${levelLabel(demoLevel)}`)
-  }, [demoLevel])
-  useEffect(() => {
-    if (!feedNotice || activeTab !== "feed") return
-    const timer = setTimeout(() => setFeedNotice(null), 4000)
+    if (!levelNotice || activeTab !== "feed") return
+    const timer = setTimeout(() => setLevelNotice(null), 2800)
     return () => clearTimeout(timer)
-  }, [feedNotice, activeTab])
-  const changeLearnerPrefs = async (prefs: LearnerPrefs) => {
-    const result = await learner.save(prefs)
-    if (result.ok) announceLevel(prefs)
+  }, [levelNotice, activeTab])
+
+  /** Profile → Level & Tujuan. The UI only changes after the save succeeds. */
+  const changeLearnerPrefs = async (next: LearnerPrefs): Promise<SaveResult> => {
+    const previous = learnerPrefs.level
+    if (demo.isDemo) {
+      demo.setLearnerPrefs(next) // this visit only, never stored
+      announce(previous, next.level)
+      return { ok: true, prefs: next }
+    }
+    const result = await learner.save(next)
+    if (result.ok) announce(previous, result.prefs.level)
     return result
   }
 
@@ -171,17 +184,19 @@ export default function FYPApp() {
     if (demo.isDemo) demo.goTo("feed")
     else appState.setActiveTab("feed")
   }
-  const completeOnboarding = async (career: string, prefs: LearnerPrefs) => {
-    if (demo.isDemo) return // demo mode pre-onboards via demo.selectedCareer
+  /** Saves track (if new) + level + goal; the app moves on only after both succeed. */
+  const completeOnboarding = async (career: string, prefs: LearnerPrefs): Promise<OnboardingResult> => {
+    if (demo.isDemo) return { ok: true } // demo mode pre-onboards via demo.selectedCareer
+    const previous = learnerPrefs.level
     if (cloud && auth.profile?.careerTrack !== career) {
       const result = await updateCareerTrack(career)
-      if (!result.ok) return result
+      if (!result.ok) return { ok: false, error: result.error === SAVE_ERRORS.session ? result.error : SAVE_ERRORS.generic }
     }
     const saved = await learner.save(prefs)
     if (!saved.ok) return saved
     if (cloud) auth.setCareerTrack(career)
     appState.completeOnboarding(career)
-    announceLevel(prefs)
+    announce(previous, saved.prefs.level)
     return { ok: true }
   }
   const isHydrated = demo.isDemo
@@ -212,7 +227,12 @@ export default function FYPApp() {
     cloud && auth.status === "signed-out" ? (
       <AuthScreen />
     ) : !hasOnboarded || needsLearnerPrefs ? (
-      <OnboardingScreen onComplete={completeOnboarding} initialCareer={hasOnboarded ? selectedCareer : null} />
+      <OnboardingScreen
+        onComplete={completeOnboarding}
+        initialCareer={hasOnboarded ? selectedCareer : null}
+        known={hasOnboarded ? learnerPrefs : EMPTY_PREFS}
+        onSkip={hasOnboarded ? learner.skipForNow : undefined}
+      />
     ) : null
 
   if (preDashboardScreen) {
@@ -280,17 +300,17 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} learnerLevel={learnerPrefs?.level} startNotice={feedNotice} />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} learnerLevel={learnerPrefs.level} levelNotice={levelNotice} />
           )}
 
           {/* Quest Tab - Gamification */}
           {activeTab === "quest" && (
-            <QuestScreen careerTrack={selectedCareer!} isFullscreen={false} onOpenInFeed={openInFeed} />
+            <QuestScreen careerTrack={selectedCareer!} isFullscreen={false} onOpenInFeed={openInFeed} learnerLevel={learnerPrefs.level} />
           )}
 
           {/* Profile Tab */}
           {activeTab === "profile" && (
-            <ProfileScreen careerTrack={selectedCareer!} isFullscreen={false} learnerPrefs={learnerPrefs} onLearnerPrefsChange={demo.isDemo ? undefined : changeLearnerPrefs} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
+            <ProfileScreen careerTrack={selectedCareer!} isFullscreen={false} learnerPrefs={learnerPrefs} onLearnerPrefsChange={changeLearnerPrefs} isDemo={demo.isDemo} onCompleteLearnerPrefs={!demo.isDemo && missing.length > 0 ? learner.resume : undefined} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
           )}
         </main>
 
@@ -303,17 +323,17 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} learnerLevel={learnerPrefs?.level} startNotice={feedNotice} />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen reserveTop={demo.isDemo} focusKey={feedFocus} onFocusHandled={() => setFeedFocus(null)} learnerLevel={learnerPrefs.level} levelNotice={levelNotice} />
           )}
 
           {/* Quest Tab - Gamification */}
           {activeTab === "quest" && (
-            <QuestScreen careerTrack={selectedCareer!} isFullscreen onOpenInFeed={openInFeed} />
+            <QuestScreen careerTrack={selectedCareer!} isFullscreen onOpenInFeed={openInFeed} learnerLevel={learnerPrefs.level} />
           )}
 
           {/* Profile Tab */}
           {activeTab === "profile" && (
-            <ProfileScreen careerTrack={selectedCareer!} isFullscreen learnerPrefs={learnerPrefs} onLearnerPrefsChange={demo.isDemo ? undefined : changeLearnerPrefs} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
+            <ProfileScreen careerTrack={selectedCareer!} isFullscreen learnerPrefs={learnerPrefs} onLearnerPrefsChange={changeLearnerPrefs} isDemo={demo.isDemo} onCompleteLearnerPrefs={!demo.isDemo && missing.length > 0 ? learner.resume : undefined} displayName={auth.profile?.displayName} onSignOut={signOut} onDisplayNameChange={auth.setDisplayName} />
           )}
         </main>
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { parseLearnerPrefs, type LearnerPrefs } from "@/lib/learner"
+import { parseGoal, parseLevel, type LearnerPrefs } from "@/lib/learner"
 
 type Tab = "feed" | "quest" | "profile"
 
@@ -18,9 +18,24 @@ interface DemoState {
   goTo: (tab: Tab) => void
   /** Learner level + goal used in demo mode (?level= / ?goal=). */
   learnerPrefs: LearnerPrefs
+  /** Change them for this visit only (Profile → Level & Tujuan); never stored. */
+  setLearnerPrefs: (prefs: LearnerPrefs) => void
 }
 
-const DEMO_PREFS: LearnerPrefs = { level: "nol", goal: "kerja-pertama" }
+/** Demo default: a first-time learner looking for their first job. */
+export const DEMO_PREFS: LearnerPrefs = { level: "nol", goal: "mulai-karier" }
+
+/**
+ * ?level= and ?goal= for demo links. Unknown values fall back to the default
+ * per field. Goal aliases: kerja-pertama → mulai-karier, naik-level (and the
+ * old "upskill") → kembang-karier.
+ */
+export function demoPrefsFromParams(params: URLSearchParams): LearnerPrefs {
+  return {
+    level: parseLevel(params.get("level")) ?? DEMO_PREFS.level,
+    goal: parseGoal(params.get("goal")) ?? DEMO_PREFS.goal,
+  }
+}
 
 // Tab durations in seconds (must match the spec: Feed 8s, Quest 6s, Profile loops back)
 const TAB_DURATIONS: Record<Tab, number> = {
@@ -80,12 +95,8 @@ export function useDemoMode(): DemoState {
       // Optional ?track=ui-ux-designer etc. to tour another career track.
       const track = params.get("track")
       if (track && DEMO_TRACKS.includes(track)) setCareer(track)
-      // Optional ?level=nol|dikit|lumayan and ?goal=kerja-pertama|pindah-karier|upskill
-      const prefs = parseLearnerPrefs({
-        level: params.get("level") ?? DEMO_PREFS.level,
-        goal: params.get("goal") ?? DEMO_PREFS.goal,
-      })
-      if (prefs) setLearnerPrefs(prefs)
+      // Optional ?level=nol|dikit|lumayan and ?goal=mulai-karier|pindah-karier|kembang-karier
+      setLearnerPrefs(demoPrefsFromParams(params))
     }
   }, [])
 
@@ -133,6 +144,7 @@ export function useDemoMode(): DemoState {
       selectedCareer: "",
       goTo: () => {},
       learnerPrefs: DEMO_PREFS,
+      setLearnerPrefs: () => {},
     }
   }
 
@@ -144,5 +156,6 @@ export function useDemoMode(): DemoState {
     selectedCareer: career,
     goTo: setActiveTab,
     learnerPrefs,
+    setLearnerPrefs,
   }
 }

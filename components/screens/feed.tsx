@@ -10,7 +10,8 @@ import QuizOptions from "@/components/quiz-options"
 import FeedVideo from "@/components/feed-video"
 import { getVideos, type FeedVideo as FeedVideoData, type ParsedVideo } from "@/lib/videos"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
-import { orderByLevel, type LearnerLevel } from "@/lib/learner"
+import type { LearnerLevel } from "@/lib/learner"
+import { personalizeFeed } from "@/lib/feed-order"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
@@ -24,8 +25,11 @@ interface FeedScreenProps {
   onFocusHandled?: () => void
   /** From onboarding: the Feed starts at this level. */
   learnerLevel?: LearnerLevel | null
-  /** Shown briefly when the Feed opens, e.g. "Feed disusun untuk level: Masih nol". */
-  startNotice?: string | null
+  /**
+   * "Feed disusun untuk level: …" after the level changed. Shown while set;
+   * the parent clears it after a few seconds on the Feed.
+   */
+  levelNotice?: string | null
 }
 
 const careerLabels: Record<string, string> = {
@@ -44,41 +48,20 @@ type Entry =
   | { kind: "quiz"; key: string; title: string; item: FeedItem; quiz: QuizSlide }
 
 /**
- * One mixed feed, no filters. Each lesson's quiz comes one card after the next
- * lesson (a little recall instead of short-term echo), and creator videos are
- * slotted in after every third card:  M1 V1 M2 Q1 M3 V2 Q2 M4 Q3 …
+ * One mixed feed, no filters, ordered for the learner's level. Layout rules
+ * (quiz one lesson later, videos spread evenly) live in lib/feed-order.ts:
+ *   M1 V1 M2 Q1 M3 V2 Q2 M4 Q3 …
  */
-function buildEntries(feed: FeedItem[], videos: Video[]): Entry[] {
+function buildEntries(feed: FeedItem[], videos: Video[], level: LearnerLevel | null | undefined): Entry[] {
   const lessons = feed.filter((item) => getLesson(item.id))
-  const quizEntry = (item: FeedItem): Entry[] => {
-    const quiz = getQuiz(item.id)
-    return quiz ? [{ kind: "quiz", key: `quiz-${item.id}`, title: item.title, item, quiz }] : []
-  }
-  const base: Entry[] = []
-  lessons.forEach((item, i) => {
-    base.push({ kind: "materi", key: item.id, title: item.title, item })
-    if (i > 0) base.push(...quizEntry(lessons[i - 1]))
+  return personalizeFeed({ lessons, videos, level, hasQuiz: (item) => Boolean(getQuiz(item.id)) }).map((slot): Entry => {
+    if (slot.kind === "video") return { kind: "video", key: slot.key, title: slot.video.title, video: slot.video }
+    if (slot.kind === "lesson") return { kind: "materi", key: slot.key, title: slot.lesson.title, item: slot.lesson }
+    return { kind: "quiz", key: slot.key, title: slot.lesson.title, item: slot.lesson, quiz: getQuiz(slot.lesson.id)! }
   })
-  if (lessons.length > 0) base.push(...quizEntry(lessons[lessons.length - 1]))
-
-  const entries: Entry[] = []
-  let next = 0
-  const pushVideo = () => {
-    const video = videos[next++]
-    entries.push({ kind: "video", key: `video-${video.id}`, title: video.title, video })
-  }
-  // Spread the videos evenly between the lessons and quizzes, starting right
-  // after the first lesson, so the Feed stays mixed from top to bottom.
-  base.forEach((entry, i) => {
-    entries.push(entry)
-    const due = Math.min(videos.length, Math.ceil(((i + 1) * videos.length) / base.length))
-    while (next < due) pushVideo()
-  })
-  while (next < videos.length) pushVideo()
-  return entries
 }
 
-export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, onFocusHandled, learnerLevel, startNotice }: FeedScreenProps) {
+export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, onFocusHandled, learnerLevel, levelNotice }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
   /** Feed-wide sound preference for videos; null until the person chooses. */
@@ -89,7 +72,7 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
 
   const content = getCareerContent(careerTrack)
   const entries = useMemo(
-    () => buildEntries(orderByLevel(content.feed, learnerLevel), orderByLevel(getVideos(careerTrack), learnerLevel)),
+    () => buildEntries(content.feed, getVideos(careerTrack), learnerLevel),
     [content.feed, careerTrack, learnerLevel]
   )
   const { totalXP, isHydrated, quizAnswers, answerQuiz } = useQuestProgress()
@@ -116,12 +99,6 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
     setNotice(message)
     noticeTimer.current = setTimeout(() => setNotice(null), ms)
   }, [])
-
-  // Tell the learner the Feed was put together for their level (the parent
-  // clears startNotice once it has been seen).
-  useEffect(() => {
-    if (startNotice) flash(startNotice, 3500)
-  }, [startNotice, flash])
 
   useEffect(() => () => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current)
@@ -272,6 +249,31 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
           {notice}
         </div>
       )}
+
+      {/* Level toast: bottom, never blocks taps, never takes focus. The live
+          region stays mounted so screen readers announce the new text. */}
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none absolute inset-x-0 z-30 flex justify-center px-4"
+        style={{ bottom: "88px" }}
+      >
+        {levelNotice && (
+          <span
+            className="px-4 py-2 rounded-full text-center"
+            style={{
+              fontFamily: font,
+              fontSize: "14px",
+              fontWeight: 600,
+              background: "#FAFAFA",
+              color: "#0A0A0A",
+              boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
+            }}
+          >
+            {levelNotice}
+          </span>
+        )}
+      </div>
 
       {/* Scroll Snap Container */}
       <div
