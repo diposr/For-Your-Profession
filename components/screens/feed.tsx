@@ -62,9 +62,12 @@ function buildEntries(feed: FeedItem[], videos: Video[]): Entry[] {
     const video = videos[next++]
     entries.push({ kind: "video", key: `video-${video.id}`, title: video.title, video })
   }
+  // Spread the videos evenly between the lessons and quizzes, starting right
+  // after the first lesson, so the Feed stays mixed from top to bottom.
   base.forEach((entry, i) => {
     entries.push(entry)
-    if (i % 3 === 0 && next < videos.length) pushVideo()
+    const due = Math.min(videos.length, Math.ceil(((i + 1) * videos.length) / base.length))
+    while (next < due) pushVideo()
   })
   while (next < videos.length) pushVideo()
   return entries

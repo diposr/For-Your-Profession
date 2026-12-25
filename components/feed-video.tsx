@@ -52,10 +52,14 @@ export default function FeedVideo({
   const thumb = thumbnailUrl(video)
 
   const send = useCallback(
-    (command: "play" | "pause" | "mute" | "unMute") => {
+    (command: "play" | "pause" | "mute" | "unMute" | "restart") => {
       const win = frameRef.current?.contentWindow
       if (!win) return
       if (video.platform === "youtube") {
+        if (command === "restart") {
+          win.postMessage(JSON.stringify({ event: "command", func: "seekTo", args: [0, true] }), origin)
+          command = "play"
+        }
         const func = { play: "playVideo", pause: "pauseVideo", mute: "mute", unMute: "unMute" }[command]
         win.postMessage(JSON.stringify({ event: "command", func, args: [] }), origin)
       } else {
@@ -105,10 +109,12 @@ export default function FeedVideo({
       }
       if (code === 1) setState("playing")
       else if (code === 2) setState("paused")
+      // Ended: start over, like TikTok (YouTube's own loop adds playlist buttons)
+      else if (code === 0 && video.platform === "youtube") send("restart")
     }
     window.addEventListener("message", onMessage)
     return () => window.removeEventListener("message", onMessage)
-  }, [src, origin, video.platform])
+  }, [src, origin, video.platform, send])
 
   // YouTube only reports events after a "listening" handshake; repeat it until
   // the player answers.
@@ -159,9 +165,14 @@ export default function FeedVideo({
 
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ background: "#000000" }}>
-      {/* Video, 9:16 and as large as fits */}
-      <div className="absolute inset-0 flex items-center justify-center">
-        <div className="relative h-full max-w-full" style={{ aspectRatio: "9 / 16" }}>
+      {/* Video, 9:16, filling the whole card like TikTok: when the card is
+          wider than 9:16 the video is scaled up and cropped top and bottom
+          instead of leaving black bars at the sides. */}
+      <div className="absolute inset-0 overflow-hidden" style={{ containerType: "size" }}>
+        <div
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+          style={{ width: "max(100cqw, 100cqh * 9 / 16)", height: "max(100cqh, 100cqw * 16 / 9)" }}
+        >
           {thumb && (
             // eslint-disable-next-line @next/next/no-img-element -- remote still from the platform
             <img src={thumb} alt="" className="absolute inset-0 w-full h-full object-cover" style={{ opacity: 0.6 }} />
