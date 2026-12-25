@@ -1,10 +1,12 @@
 "use client"
 
 import { Bookmark, Clock, Settings, Share2, Briefcase, ChevronRight, Video, Award, TrendingUp, LogOut } from "lucide-react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { getCareerContent, getLevel, getBadgeStatus } from "@/lib/content"
 import PortfolioScreen from "@/components/screens/portfolio"
+import JobPortalScreen from "@/components/screens/job-portal"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
+import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
 
 interface ProfileScreenProps {
   careerTrack: string
@@ -24,9 +26,17 @@ function initialsOf(name: string): string {
 }
 
 export default function ProfileScreen({ careerTrack, displayName, onSignOut, onDisplayNameChange }: ProfileScreenProps) {
-  const [view, setView] = useState<"main" | "portfolio">("main")
+  const [view, setView] = useState<"main" | "portfolio" | "jobs">("main")
   const [portfolioNotice, setPortfolioNotice] = useState(false)
   const badgesRef = useRef<HTMLDivElement>(null)
+
+  // Hold the ?demo=1 auto-tour while a sub-screen (portfolio, jobs) is open.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: view !== "main" }))
+    return () => {
+      window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: false }))
+    }
+  }, [view])
   const signedIn = Boolean(onSignOut)
   const content = getCareerContent(careerTrack)
   const { totalXP, isHydrated, getStats } = useQuestProgress()
@@ -52,7 +62,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
       badge: `${earnedBadges.length}/${badges.length}`,
       onClick: () => badgesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
     },
-    { id: "jobs", label: "Job Portal", icon: <Briefcase className="w-5 h-5" color="#FF8C42" /> },
+    { id: "jobs", label: "Job Portal", icon: <Briefcase className="w-5 h-5" color="#FF8C42" />, onClick: () => setView("jobs") },
     { id: "creator", label: "Become a Creator", icon: <Video className="w-5 h-5" color="#FF8C42" /> },
     { id: "bookmarks", label: "Bookmarks", icon: <Bookmark className="w-5 h-5" color="#FF8C42" /> },
     { id: "history", label: "Riwayat Belajar", icon: <Clock className="w-5 h-5" color="#FF8C42" /> },
@@ -61,6 +71,23 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
       ? [{ id: "sign-out", label: "Keluar", icon: <LogOut className="w-5 h-5" color="#FF8C42" />, onClick: onSignOut }]
       : []),
   ] as { id: string; label: string; icon: React.ReactNode; badge?: string; onClick?: () => void | Promise<void> }[]
+
+  if (view === "jobs") {
+    return (
+      <JobPortalScreen
+        careerTrack={careerTrack}
+        trackLabel={content.levelTitle}
+        onBack={() => setView("main")}
+        onOpenPortfolio={() => {
+          if (signedIn) setView("portfolio")
+          else {
+            setView("main")
+            setPortfolioNotice(true)
+          }
+        }}
+      />
+    )
+  }
 
   if (view === "portfolio") {
     return <PortfolioScreen onBack={() => setView("main")} onDisplayNameChange={onDisplayNameChange} />
