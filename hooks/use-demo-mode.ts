@@ -29,7 +29,7 @@ const DEMO_SEQUENCE: Tab[] = ["feed", "quest", "profile"]
  * Custom hook that powers ?demo=1 auto-demo mode for hackathon judges.
  *
  * - Reads `?demo=1` from the URL on mount
- * - Pre-selects "Data Analyst" as the career track
+ * - Pre-selects "Data Analyst" as the career track (override with ?track=)
  * - Auto-cycles Feed → Quest → Profile → Feed with a 100ms-tick timer
  * - Returns a `timeRemaining` / `totalDuration` pair to drive a progress bar
  *
@@ -38,10 +38,13 @@ const DEMO_SEQUENCE: Tab[] = ["feed", "quest", "profile"]
  * when `?demo=1` is absent from the URL.
  */
 /** Dispatch `new CustomEvent(DEMO_PAUSE_EVENT, { detail: true|false })` to pause/resume the tour. */
+const DEMO_TRACKS = ["data-analyst", "ui-ux-designer", "digital-marketing", "product-manager"]
+
 export const DEMO_PAUSE_EVENT = "fyp:demo-pause"
 
 export function useDemoMode(): DemoState {
   const [isDemo, setIsDemo] = useState(false)
+  const [career, setCareer] = useState("data-analyst")
   const [activeTab, setActiveTab] = useState<Tab>("feed")
   const [timeRemaining, setTimeRemaining] = useState(TAB_DURATIONS.feed)
 
@@ -66,6 +69,9 @@ export function useDemoMode(): DemoState {
     const params = new URLSearchParams(window.location.search)
     if (params.get("demo") === "1") {
       setIsDemo(true)
+      // Optional ?track=ui-ux-designer etc. to tour another career track.
+      const track = params.get("track")
+      if (track && DEMO_TRACKS.includes(track)) setCareer(track)
     }
   }, [])
 
@@ -119,6 +125,6 @@ export function useDemoMode(): DemoState {
     activeTab,
     timeRemaining,
     totalDuration: TAB_DURATIONS[activeTab],
-    selectedCareer: "data-analyst",
+    selectedCareer: career,
   }
 }

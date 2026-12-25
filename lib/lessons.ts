@@ -1,6 +1,11 @@
+import { UX_LESSONS } from "@/lib/lessons-ux"
+import { DM_LESSONS } from "@/lib/lessons-dm"
+import { PM_LESSONS } from "@/lib/lessons-pm"
+
 /**
  * FYP micro-lessons: original, short-form (≈30–60 s) story-style lessons shown
- * full-screen from the Feed. Written by FYP; every Data Analyst feed card has one.
+ * full-screen from the Feed. Written by FYP; every feed card has one
+ * (Data Analyst here, other tracks in lessons-ux/-dm/-pm.ts).
  * Keyed by FeedItem.id. Cards without a lesson show "segera hadir" on Play.
  */
 
@@ -277,7 +282,7 @@ const LESSONS: Record<string, Lesson> = {
 }
 
 export function getLesson(feedItemId: string): Lesson | null {
-  return LESSONS[feedItemId] ?? null
+  return LESSONS[feedItemId] ?? UX_LESSONS[feedItemId] ?? DM_LESSONS[feedItemId] ?? PM_LESSONS[feedItemId] ?? null
 }
 
 /** Rough watch time, for the card label ("6 slide · ±45 dtk"). */
