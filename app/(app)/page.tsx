@@ -275,7 +275,7 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen={false} reserveTop={demo.isDemo} />
           )}
 
           {/* Quest Tab - Gamification */}
@@ -298,7 +298,7 @@ export default function FYPApp() {
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (
-            <FeedScreen careerTrack={selectedCareer!} isFullscreen />
+            <FeedScreen careerTrack={selectedCareer!} isFullscreen reserveTop={demo.isDemo} />
           )}
 
           {/* Quest Tab - Gamification */}

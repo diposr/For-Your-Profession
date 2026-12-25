@@ -8,6 +8,8 @@ import { useQuestProgress } from "@/hooks/use-quest-progress"
 interface FeedScreenProps {
   careerTrack: string
   isFullscreen?: boolean
+  /** Leave room at the top for the ?demo=1 overlay pill. */
+  reserveTop?: boolean
 }
 
 const careerLabels: Record<string, string> = {
@@ -17,7 +19,7 @@ const careerLabels: Record<string, string> = {
   "product-manager": "Product Manager",
 }
 
-export default function FeedScreen({ careerTrack }: FeedScreenProps) {
+export default function FeedScreen({ careerTrack, reserveTop = false }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [filter, setFilter] = useState<"all" | "verified">("all")
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
@@ -146,34 +148,13 @@ ${url}`)
 
   const progress = Math.round((currentIndex / filteredItems.length) * 100)
 
-  // Card Counter Indicator (top center) — floats above all cards
-  const CardCounter = () => (
-    <div
-      className="absolute top-4 left-1/2 transform -translate-x-1/2 z-30 pointer-events-none"
-      style={{ fontFamily: "'Cabinet Grotesk', sans-serif" }}
-    >
-      <span
-        className="px-3 py-1 rounded-full text-xs font-semibold"
-        style={{
-          background: 'rgba(15, 15, 15, 0.85)',
-          color: '#FAFAFA',
-          border: '1px solid rgba(255, 77, 28, 0.35)',
-          backdropFilter: 'blur(8px)',
-          letterSpacing: '0.04em'
-        }}
-      >
-        {currentIndex + 1} / {filteredItems.length}
-      </span>
-    </div>
-  )
-
   // Individual Card Component
   const Card = ({ item, index }: { item: FeedItem; index: number }) => {
     const isBookmarked = bookmarkedIds.has(item.id)
 
     return (
       <div
-        className="flex-shrink-0 snap-start relative"
+        className="flex-shrink-0 snap-start relative flex flex-col overflow-hidden"
         style={{
           width: '100%',
           height: '100%',
@@ -193,14 +174,15 @@ ${url}`)
         />
 
         {/* Type Icon Watermark */}
-        <div className="absolute inset-0 z-0 flex items-center justify-center opacity-5">
-          {item.type === "video" && <Play className="w-64 h-64" />}
-          {item.type === "skill" && <Sparkles className="w-64 h-64" />}
-          {item.type === "article" && <BookOpen className="w-64 h-64" />}
-        </div>
+        {item.type !== "video" && (
+          <div className="absolute inset-0 z-0 flex items-center justify-center pointer-events-none" style={{ opacity: 0.04 }}>
+            {item.type === "skill" && <Sparkles className="w-48 h-48" />}
+            {item.type === "article" && <BookOpen className="w-48 h-48" />}
+          </div>
+        )}
 
         {/* Top Section */}
-        <div className="absolute top-0 left-0 right-0 z-10 flex flex-col gap-3 p-4 pt-16">
+        <div className={`relative z-10 shrink-0 flex flex-col gap-3 px-4 pb-2 ${reserveTop ? "pt-16" : "pt-4"}`}>
           {/* Top Bar */}
           <div className="flex items-center justify-between">
             <span
@@ -287,9 +269,9 @@ ${url}`)
         </div>
 
         {/* Center Content */}
-        <div className="absolute inset-0 z-0 flex flex-col items-center justify-center px-8">
-          {/* Type Badge */}
-          <div className="mb-6">
+        <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-8 py-2 overflow-hidden">
+          {/* Type Badge (dropped on very short screens) */}
+          <div className="mb-4 [@media(max-height:620px)]:hidden">
             <span
               className="px-3 py-1 rounded-full text-xs uppercase tracking-wider"
               style={{
@@ -362,13 +344,7 @@ ${url}`)
         </div>
 
         {/* Bottom Overlay */}
-        <div
-          className="absolute left-0 right-0 bottom-0 z-10"
-          style={{
-            padding: '20px',
-            background: 'linear-gradient(transparent, #0A0A0A)'
-          }}
-        >
+        <div className="relative z-10 shrink-0" style={{ padding: '8px 20px 16px' }}>
           {/* Content Title */}
           <h3
             style={{
@@ -419,7 +395,7 @@ ${url}`)
           </div>
 
           {/* Progress Bar */}
-          <div className="mt-4 w-full">
+          <div className="mt-3 w-full">
             <div
               className="w-full rounded-full overflow-hidden"
               style={{ height: '4px', background: 'rgba(255,255,255,0.2)' }}
@@ -453,7 +429,7 @@ ${url}`)
           </div>
 
           {/* Action Buttons Row */}
-          <div className="flex items-center justify-center gap-6 mt-4">
+          <div className="flex items-center justify-center gap-6 mt-3">
             <button
               onClick={() => handleBookmark(item.id)}
               aria-label={isBookmarked ? "Hapus dari simpanan" : "Simpan"}
@@ -486,7 +462,7 @@ ${url}`)
 
           {/* Swipe Hint (only show on first card) */}
           {index === 0 && (
-            <div className="flex flex-col items-center mt-4">
+            <div className="flex flex-col items-center mt-3 [@media(max-height:680px)]:hidden">
               <ChevronUp
                 className="w-5 h-5"
                 color="#888888"
@@ -516,8 +492,6 @@ ${url}`)
         background: '#0A0A0A'
       }}
     >
-      {/* Card Counter */}
-      <CardCounter />
 
       {notice && (
         <div

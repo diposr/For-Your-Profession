@@ -9,6 +9,10 @@ export const metadata: Metadata = {
   title: 'FYP — For Your Profession',
   description: 'Scroll Smarter, Learn Faster. FYP turns your social feed into professional development with career tracks, quests, and progress tracking.',
   generator: 'v0.app',
+  applicationName: 'FYP',
+  // "Add to Home Screen" on iPhone opens full screen, without Safari's toolbars.
+  appleWebApp: { capable: true, title: 'FYP', statusBarStyle: 'black' },
+  other: { 'apple-mobile-web-app-capable': 'yes' },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
@@ -43,7 +47,6 @@ export const viewport: Viewport = {
   themeColor: '#0A0A0A',
   width: 'device-width',
   initialScale: 1,
-  viewportFit: 'cover',
 }
 
 export default function RootLayout({
