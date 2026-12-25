@@ -323,7 +323,7 @@ function FinishedScreen({ onReplay, onNext }: { onReplay: () => void; onNext?: (
         Lesson selesai
       </h2>
       <p className="mt-2" style={{ fontFamily: font, fontSize: "15px", lineHeight: 1.5, color: "#DDDDDD" }}>
-        Kuis materi ini muncul di Feed setelah satu konten lagi. Jawab benar untuk dapat XP.
+        Kuis materi ini muncul nanti di Feed. Jawab benar untuk dapat XP.
       </p>
       <div className="mt-8 w-full flex flex-col gap-3">
         {onNext && (

@@ -42,6 +42,36 @@ const EXPECTED_LESSONS: Record<string, Record<LearnerLevel, string[]>> = {
   },
 }
 
+/**
+ * Lessons (M) and quizzes (Q) in Feed order, videos left out. Numbers are the
+ * canonical lesson numbers. Quiz n sits right after lesson n or n+1, whichever
+ * is shown later; quiz 7 closes the Feed. DA lumayan, checked by hand:
+ * shown M3 M4 M5 M1 M6 M2 M7 → Q3 after M4, Q4 after M5, Q5 after M6,
+ * Q1 and Q2 after M2 (M2 is later than M1 and than M3), Q6 after M7, Q7 last.
+ */
+const EXPECTED_LAYOUT: Record<string, Record<LearnerLevel, string>> = {
+  "data-analyst": {
+    nol: "M2 M7 M1 Q1 M6 Q6 M3 Q2 M4 Q3 M5 Q4 Q5 Q7",
+    dikit: "M1 M6 M2 Q1 M7 Q6 M3 Q2 M4 Q3 M5 Q4 Q5 Q7",
+    lumayan: "M3 M4 Q3 M5 Q4 M1 M6 Q5 M2 Q1 Q2 M7 Q6 Q7",
+  },
+  "ui-ux-designer": {
+    nol: "M1 M2 Q1 M3 Q2 M4 Q3 M6 M5 Q4 Q5 M7 Q6 Q7",
+    dikit: "M3 M4 Q3 M6 M1 M2 Q1 Q2 M5 Q4 Q5 M7 Q6 Q7",
+    lumayan: "M5 M7 M3 M4 Q3 Q4 M6 Q5 Q6 M1 M2 Q1 Q2 Q7",
+  },
+  "digital-marketing": {
+    nol: "M2 M1 Q1 M3 Q2 M4 Q3 M5 Q4 M6 Q5 M7 Q6 Q7",
+    dikit: "M1 M3 M4 Q3 M5 Q4 M2 Q1 Q2 M6 Q5 M7 Q6 Q7",
+    lumayan: "M6 M7 Q6 M1 M3 M4 Q3 M5 Q4 Q5 M2 Q1 Q2 Q7",
+  },
+  "product-manager": {
+    nol: "M1 M3 M2 Q1 Q2 M5 M6 Q5 M4 Q3 Q4 M7 Q6 Q7",
+    dikit: "M2 M5 M6 Q5 M1 Q1 M3 Q2 M4 Q3 Q4 M7 Q6 Q7",
+    lumayan: "M4 M7 M2 M5 Q4 M6 Q5 Q6 M1 Q1 M3 Q2 Q3 Q7",
+  },
+}
+
 const hasQuiz = (item: { id: string }) => Boolean(getQuiz(item.id))
 
 function feedFor(track: string, level: LearnerLevel | null) {
@@ -102,6 +132,8 @@ for (const track of CAREER_TRACK_IDS) {
       const videoIds = slots.flatMap((s) => (s.kind === "video" ? [s.video.id] : []))
       assert.deepEqual(lessonIds, lessons.map((l) => l.id))
       assert.deepEqual(videoIds, videos.map((v) => v.id))
+      const layout = slots.filter((s) => s.kind !== "video").map((s) => (s.kind === "quiz" ? "Q" : "M") + s.key.replace(/^(quiz-)?[a-z]+-/, ""))
+      assert.equal(layout.join(" "), "M1 M2 Q1 M3 Q2 M4 Q3 M5 Q4 M6 Q5 M7 Q6 Q7")
     })
 
     for (const level of LEVELS) {
@@ -126,25 +158,47 @@ for (const track of CAREER_TRACK_IDS) {
         assert.equal(slots.length, lessons.length + lessons.filter(hasQuiz).length + videos.length)
       })
 
-      test(`${level}: each quiz sits after the next lesson; the last one at the end`, () => {
+      test(`${level}: quiz n comes after lesson n and canonical lesson n+1; the last quiz closes the Feed`, () => {
         const { slots } = feedFor(track, level)
-        const order = EXPECTED_LESSONS[track][level]
+        const canonical = lessons.map((l) => l.id)
         const position = new Map(slots.map((s, i) => [s.key, i]))
+        const pos = (key: string) => position.get(key)!
+        const shownLessons = slots.flatMap((s) => (s.kind === "lesson" ? [s.lesson.id] : []))
         for (const slot of slots) {
           if (slot.kind !== "quiz") continue
-          const i = order.indexOf(slot.lesson.id)
-          const next = order[i + 1] ?? null
-          assert.equal(slot.afterLessonId, next, `${slot.key} anchor`)
-          assert.ok(position.get(slot.key)! > position.get(slot.lesson.id)!, `${slot.key} before its lesson`)
-          if (next) {
-            assert.ok(position.get(slot.key)! > position.get(next)!, `${slot.key} before ${next}`)
-            const lessonAfterNext = order[i + 2]
-            if (lessonAfterNext) assert.ok(position.get(slot.key)! < position.get(lessonAfterNext)!, `${slot.key} too late`)
+          const n = canonical.indexOf(slot.lesson.id)
+          const successor = canonical[n + 1] ?? null
+          // Never before the lesson it assesses
+          assert.ok(pos(slot.key) > pos(slot.lesson.id), `${slot.key} before its lesson`)
+          if (successor) {
+            // Never before its canonical successor (M1 → M2 → Q1 survives the reorder)
+            assert.ok(pos(slot.key) > pos(successor), `${slot.key} before ${successor}`)
+            // Anchored to whichever of the two is shown later …
+            const expectedAnchor = pos(successor) > pos(slot.lesson.id) ? successor : slot.lesson.id
+            assert.equal(slot.afterLessonId, expectedAnchor, `${slot.key} anchor`)
+            // … and placed right after it: no other lesson in between
+            const lessonAfterAnchor = shownLessons[shownLessons.indexOf(expectedAnchor) + 1]
+            if (lessonAfterAnchor) assert.ok(pos(slot.key) < pos(lessonAfterAnchor), `${slot.key} too late`)
           } else {
+            // Last canonical lesson: no dependency on a lesson 8, closes the Feed
+            assert.equal(slot.afterLessonId, null, `${slot.key} should have no anchor`)
             const lastNonVideo = slots.filter((s) => s.kind !== "video").at(-1)!
             assert.equal(lastNonVideo.key, slot.key, "last quiz should close the Feed")
+            for (const id of canonical) assert.ok(pos(slot.key) > pos(id), `${slot.key} before ${id}`)
           }
         }
+        // Quizzes sharing a spot keep canonical order
+        const quizOrder = slots.flatMap((s) => (s.kind === "quiz" ? [s] : []))
+        for (let i = 1; i < quizOrder.length; i++) {
+          if (quizOrder[i].afterLessonId !== quizOrder[i - 1].afterLessonId) continue
+          assert.ok(canonical.indexOf(quizOrder[i].lesson.id) > canonical.indexOf(quizOrder[i - 1].lesson.id), "shared anchor out of order")
+        }
+      })
+
+      test(`${level}: lesson and quiz sequence matches the reviewed layout`, () => {
+        const short = (key: string) => (key.startsWith("quiz-") ? "Q" : "M") + key.replace(/^(quiz-)?[a-z]+-/, "")
+        const sequence = feedFor(track, level).slots.filter((s) => s.kind !== "video").map((s) => short(s.key)).join(" ")
+        assert.equal(sequence, EXPECTED_LAYOUT[track][level])
       })
 
       test(`${level}: videos are spread evenly, first one right after the first lesson`, () => {
@@ -182,6 +236,19 @@ describe("buildFeedSequence edge cases", () => {
     const lessons = [{ id: "a" }, { id: "b" }, { id: "c" }]
     const slots = buildFeedSequence<Item, Item>(lessons, [], (l) => l.id !== "b")
     assert.deepEqual(keys(slots), ["a", "b", "quiz-a", "c", "quiz-c"])
+  })
+
+  test("reordered lessons: quiz waits for its lesson and the canonical next one", () => {
+    const canonical = [{ id: "a" }, { id: "b" }, { id: "c" }]
+    const shown = [{ id: "c" }, { id: "b" }, { id: "a" }]
+    const slots = buildFeedSequence<Item, Item>(shown, [], () => true, canonical)
+    // quiz-a: after b? b is shown before a, so after a. quiz-b: c is before b → after b. quiz-c: last canonical → end.
+    assert.deepEqual(keys(slots), ["c", "b", "quiz-b", "a", "quiz-a", "quiz-c"])
+  })
+
+  test("lessons missing from the canonical list still get their quiz once", () => {
+    const slots = buildFeedSequence<Item, Item>([{ id: "a" }, { id: "x" }], [], () => true, [{ id: "a" }])
+    assert.deepEqual(keys(slots), ["a", "x", "quiz-a", "quiz-x"])
   })
 
   test("no lessons: videos only, in order", () => {

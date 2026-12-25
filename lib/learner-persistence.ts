@@ -35,6 +35,21 @@ export interface AuthUpdater {
   }>
 }
 
+/**
+ * Supabase Auth error codes that mean the session can no longer be used, e.g.
+ * an expired access token whose refresh token is gone (HTTP 400
+ * refresh_token_not_found from the token refresh inside updateUser).
+ */
+const SESSION_ERROR_CODES = new Set([
+  "session_not_found",
+  "session_expired",
+  "bad_jwt",
+  "no_authorization",
+  "refresh_token_not_found",
+  "refresh_token_already_used",
+  "user_not_found",
+])
+
 /** Maps a Supabase / fetch error to a message the learner can act on. */
 export function classifySaveError(error: unknown, online = true): string {
   const e = (error ?? {}) as { name?: unknown; status?: unknown; message?: unknown; code?: unknown }
@@ -47,9 +62,8 @@ export function classifySaveError(error: unknown, online = true): string {
     name === "AuthSessionMissingError" ||
     status === 401 ||
     status === 403 ||
-    code === "session_not_found" ||
-    code === "bad_jwt" ||
-    /session|jwt|not authenticated|expired/i.test(message)
+    SESSION_ERROR_CODES.has(code) ||
+    /session|jwt|not authenticated|expired|refresh token/i.test(message)
   ) {
     return SAVE_ERRORS.session
   }

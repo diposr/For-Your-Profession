@@ -49,8 +49,8 @@ type Entry =
 
 /**
  * One mixed feed, no filters, ordered for the learner's level. Layout rules
- * (quiz one lesson later, videos spread evenly) live in lib/feed-order.ts:
- *   M1 V1 M2 Q1 M3 V2 Q2 M4 Q3 …
+ * (quiz n after lessons n and n+1, videos spread evenly) live in
+ * lib/feed-order.ts. Without a level: M1 V1 M2 Q1 M3 V2 Q2 M4 Q3 …
  */
 function buildEntries(feed: FeedItem[], videos: Video[], level: LearnerLevel | null | undefined): Entry[] {
   const lessons = feed.filter((item) => getLesson(item.id))

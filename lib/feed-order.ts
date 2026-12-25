@@ -92,24 +92,44 @@ export type FeedSlot<L extends { id: string }, V extends { id: string }> =
 /**
  * Lays out the Feed from lessons and videos that are already in order.
  *
- * Quizzes: each lesson's quiz is anchored to the lesson after it, so there is
- * one lesson between learning and recall (L1 L2 Q1 L3 Q2 …). The last
- * lesson's quiz has no next lesson and goes at the end.
+ * Quizzes follow the canonical (track) lesson order M1 … M7: the quiz for
+ * lesson n waits for lesson n and its canonical successor n+1, and sits right
+ * after whichever of the two the Feed shows later. Unordered that gives
+ * M1 M2 Q1 M3 Q2 … M7 Q6 Q7; after a level reorder a quiz can never come
+ * before the lesson it tests or before lesson n+1. The quiz of the last
+ * canonical lesson has no successor and closes the Feed. Quizzes sharing an
+ * anchor keep canonical order.
  *
  * Videos: spread evenly over the lesson/quiz cards, keeping their order.
  * After base card i the Feed holds ceil((i + 1) × V / B) videos, so the first
  * video comes right after the first lesson and none are bunched at the end.
+ *
+ * `canonicalLessons` defaults to `lessons` (no reorder); lessons missing from
+ * it are treated as coming after the canonical ones.
  */
 export function buildFeedSequence<L extends { id: string }, V extends { id: string }>(
   lessons: readonly L[],
   videos: readonly V[],
-  hasQuiz: (lesson: L) => boolean
+  hasQuiz: (lesson: L) => boolean,
+  canonicalLessons: readonly L[] = lessons
 ): FeedSlot<L, V>[] {
+  const position = new Map(lessons.map((lesson, i) => [lesson.id, i]))
+  const canonicalIds = new Set(canonicalLessons.map((lesson) => lesson.id))
+  const canonical = [
+    ...canonicalLessons.filter((lesson) => position.has(lesson.id)),
+    ...lessons.filter((lesson) => !canonicalIds.has(lesson.id)),
+  ]
+
   const quizzesAfter = new Map<string, FeedSlot<L, V>[]>()
   const quizzesAtEnd: FeedSlot<L, V>[] = []
-  lessons.forEach((lesson, i) => {
+  canonical.forEach((lesson, n) => {
     if (!hasQuiz(lesson)) return
-    const afterLessonId = lessons[i + 1]?.id ?? null
+    const successor = canonical[n + 1]
+    const afterLessonId = successor
+      ? position.get(successor.id)! > position.get(lesson.id)!
+        ? successor.id
+        : lesson.id
+      : null
     const slot: FeedSlot<L, V> = { kind: "quiz", key: quizKey(lesson.id), lesson, afterLessonId }
     if (afterLessonId === null) quizzesAtEnd.push(slot)
     else quizzesAfter.set(afterLessonId, [...(quizzesAfter.get(afterLessonId) ?? []), slot])
@@ -149,7 +169,7 @@ export function personalizeFeed<L extends { id: string }, V extends { id: string
   level: LearnerLevel | null | undefined
   hasQuiz: (lesson: L) => boolean
 }): FeedSlot<L, V>[] {
-  return buildFeedSequence(orderByLevel(lessons, level), orderByLevel(videos, level), hasQuiz)
+  return buildFeedSequence(orderByLevel(lessons, level), orderByLevel(videos, level), hasQuiz, lessons)
 }
 
 /** Content id behind a Feed / Quest key: "quiz-da-1" → "da-1", "video-da-v1" → "da-v1". */
