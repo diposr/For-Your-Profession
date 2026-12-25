@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { BarChart3, Palette, Megaphone, Users, Loader2 } from "lucide-react"
+import BrandLogo from "@/components/brand-logo"
 
 interface OnboardingScreenProps {
   /** May return a promise; reject or return { ok: false } to show an error. */
@@ -65,16 +66,8 @@ export default function OnboardingScreen({ onComplete }: OnboardingScreenProps) 
     >
       {/* Header */}
       <div className="text-center mb-10">
-        <h1 
-          style={{ 
-            fontFamily: "'Cabinet Grotesk', sans-serif",
-            fontWeight: 800,
-            fontSize: '48px',
-            color: '#FAFAFA',
-            letterSpacing: '-0.03em'
-          }}
-        >
-          FYP
+        <h1 className="flex justify-center">
+          <BrandLogo height={64} />
         </h1>
         <p 
           className="mt-2"

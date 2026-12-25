@@ -60,7 +60,7 @@ function DemoOverlay({
           style={{
             fontFamily: "'Cabinet Grotesk', sans-serif",
             fontWeight: 700,
-            fontSize: "11px",
+            fontSize: "12px",
             letterSpacing: "0.12em",
             color: "#FF4D1C",
             textTransform: "uppercase",
@@ -71,7 +71,7 @@ function DemoOverlay({
         <span
           style={{
             color: "rgba(255,255,255,0.5)",
-            fontSize: "11px",
+            fontSize: "12px",
             fontWeight: 500,
           }}
         >
@@ -294,7 +294,7 @@ export default function FYPApp() {
       </div>
 
       {/* Mobile: fullscreen, no frame */}
-      <div className="md:hidden flex flex-col w-full min-h-screen">
+      <div className="md:hidden flex flex-col w-full h-dvh">
         <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
           {/* Feed Tab */}
           {activeTab === "feed" && (

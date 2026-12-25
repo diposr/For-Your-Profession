@@ -1,7 +1,7 @@
 "use client"
 
 import { Bookmark, Clock, Settings, Share2, Briefcase, ChevronRight, Video, Award, TrendingUp, LogOut } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { getCareerContent, getLevel, getBadgeStatus } from "@/lib/content"
 import PortfolioScreen from "@/components/screens/portfolio"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
@@ -26,6 +26,7 @@ function initialsOf(name: string): string {
 export default function ProfileScreen({ careerTrack, displayName, onSignOut, onDisplayNameChange }: ProfileScreenProps) {
   const [view, setView] = useState<"main" | "portfolio">("main")
   const [portfolioNotice, setPortfolioNotice] = useState(false)
+  const badgesRef = useRef<HTMLDivElement>(null)
   const signedIn = Boolean(onSignOut)
   const content = getCareerContent(careerTrack)
   const { totalXP, isHydrated, getStats } = useQuestProgress()
@@ -38,20 +39,24 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
   /** Show a dash until localStorage has loaded, never a made-up number. */
   const v = (value: string | number) => (isHydrated ? value : "–")
 
+  const openPortfolio = () => (signedIn ? setView("portfolio") : setPortfolioNotice(true))
+
+  // Items without an onClick are not built yet: they render dimmed with "Segera hadir"
+  // instead of looking tappable and doing nothing.
   const menuItems = [
-    { id: "creator", label: "Become a Creator", icon: <Video className="w-5 h-5" color="#FF8C42" />, badge: "NEW" },
+    { id: "share", label: "Bagikan Portofolio", icon: <Share2 className="w-5 h-5" color="#FF8C42" />, onClick: openPortfolio },
     {
-      id: "portfolio",
-      label: "Skill Portfolio",
-      icon: <Briefcase className="w-5 h-5" color="#FF8C42" />,
-      onClick: () => (signedIn ? setView("portfolio") : setPortfolioNotice(true)),
+      id: "badges",
+      label: "Badge Collection",
+      icon: <Award className="w-5 h-5" color="#FF8C42" />,
+      badge: `${earnedBadges.length}/${badges.length}`,
+      onClick: () => badgesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
     },
-    { id: "badges", label: "Badge Collection", icon: <Award className="w-5 h-5" color="#FF8C42" />, badge: earnedBadges.length.toString() },
     { id: "jobs", label: "Job Portal", icon: <Briefcase className="w-5 h-5" color="#FF8C42" /> },
+    { id: "creator", label: "Become a Creator", icon: <Video className="w-5 h-5" color="#FF8C42" /> },
     { id: "bookmarks", label: "Bookmarks", icon: <Bookmark className="w-5 h-5" color="#FF8C42" /> },
     { id: "history", label: "Riwayat Belajar", icon: <Clock className="w-5 h-5" color="#FF8C42" /> },
     { id: "settings", label: "Pengaturan", icon: <Settings className="w-5 h-5" color="#FF8C42" /> },
-    { id: "share", label: "Bagikan Profil", icon: <Share2 className="w-5 h-5" color="#FF8C42" /> },
     ...(onSignOut
       ? [{ id: "sign-out", label: "Keluar", icon: <LogOut className="w-5 h-5" color="#FF8C42" />, onClick: onSignOut }]
       : []),
@@ -63,7 +68,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
 
   return (
     <div
-      className="h-full flex flex-col p-5 safe-area-inset-top overflow-y-auto"
+      className="h-full flex flex-col p-5 overflow-y-auto *:shrink-0"
       style={{ background: '#0A0A0A' }}
     >
       {/* Profile Header */}
@@ -126,7 +131,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
             <p
               style={{
                 fontFamily: "'Cabinet Grotesk', sans-serif",
-                fontSize: '11px',
+                fontSize: '13px',
                 color: '#FFD60A',
                 fontWeight: 500
               }}
@@ -136,6 +141,36 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
           </div>
         </div>
       </div>
+
+      {/* Skill Portfolio: the product's main outcome, so it leads the page */}
+      <button
+        onClick={openPortfolio}
+        className="w-full text-left p-4 mb-4 rounded-xl flex items-center gap-3 transition-transform active:scale-[0.99]"
+        style={{ background: '#CC3B10', color: '#FFFFFF', border: '1px solid #FF4D1C' }}
+      >
+        <div className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(0,0,0,0.18)' }}>
+          <Briefcase className="w-5 h-5" color="#FFFFFF" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontWeight: 800, fontSize: '16px', letterSpacing: '-0.01em' }}>
+            Skill Portfolio
+          </p>
+          <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontWeight: 600, fontSize: '14px', lineHeight: 1.4 }}>
+            {signedIn ? "Kumpulkan karya Capstone & bagikan lewat satu link" : "Masuk untuk menyimpan dan membagikan karyamu"}
+          </p>
+        </div>
+        <ChevronRight className="w-5 h-5 flex-shrink-0" color="#FFFFFF" />
+      </button>
+
+      {portfolioNotice && (
+        <p
+          role="status"
+          className="mb-4 px-3 py-2 rounded-lg"
+          style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '13px', color: '#FFD60A', background: '#FFD60A15', border: '1px solid #FFD60A40' }}
+        >
+          Skill Portfolio butuh akun supaya karyamu tersimpan dan bisa dibagikan. Masuk atau daftar dulu.
+        </p>
+      )}
 
       {/* Career Score Card */}
       <div
@@ -149,8 +184,8 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
           <span
             style={{
               fontFamily: "'Cabinet Grotesk', sans-serif",
-              fontSize: '11px',
-              color: '#888888',
+              fontSize: '12px',
+              color: '#999999',
               fontWeight: 600,
               letterSpacing: '0.05em',
               textTransform: 'uppercase'
@@ -161,7 +196,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
           <span
             style={{
               fontFamily: "'Cabinet Grotesk', sans-serif",
-              fontSize: '11px',
+              fontSize: '12px',
               color: '#FF4D1C',
               fontWeight: 600
             }}
@@ -204,7 +239,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
             style={{
               fontFamily: "'Cabinet Grotesk', sans-serif",
               color: '#888888',
-              fontSize: '10px',
+              fontSize: '12px',
               fontWeight: 500
             }}
           >
@@ -230,7 +265,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
             style={{
               fontFamily: "'Cabinet Grotesk', sans-serif",
               color: '#888888',
-              fontSize: '10px',
+              fontSize: '12px',
               fontWeight: 500
             }}
           >
@@ -256,7 +291,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
             style={{
               fontFamily: "'Cabinet Grotesk', sans-serif",
               color: '#888888',
-              fontSize: '10px',
+              fontSize: '12px',
               fontWeight: 500
             }}
           >
@@ -276,7 +311,7 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
       </div>
 
       {/* Skill Badges Section */}
-      <div className="mb-6">
+      <div className="mb-6 scroll-mt-4" ref={badgesRef}>
         <div className="flex items-center justify-between mb-3">
           <h2
             style={{
@@ -291,8 +326,8 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
           <span
             style={{
               fontFamily: "'Cabinet Grotesk', sans-serif",
-              fontSize: '11px',
-              color: '#888888'
+              fontSize: '12px',
+              color: '#999999'
             }}
           >
             {earnedBadges.length}/{badges.length}
@@ -306,16 +341,16 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
               className="flex-shrink-0 flex flex-col items-center gap-1.5 p-3 rounded-xl"
               style={{
                 background: badge.earned ? '#1C1C1C' : '#0F0F0F',
-                border: badge.earned ? '1px solid #FF4D1C40' : '1px solid #1C1C1C',
-                opacity: badge.earned ? 1 : 0.4,
-                minWidth: '72px'
+                border: badge.earned ? '1px solid #FF4D1C40' : '1px dashed #333333',
+                minWidth: '80px'
               }}
             >
               <div
                 className="w-10 h-10 rounded-full flex items-center justify-center text-xl"
                 style={{
                   background: badge.earned ? '#FF4D1C20' : '#1C1C1C',
-                  filter: badge.earned ? 'none' : 'grayscale(1)'
+                  filter: badge.earned ? 'none' : 'grayscale(1)',
+                  opacity: badge.earned ? 1 : 0.5
                 }}
               >
                 {badge.icon}
@@ -324,8 +359,8 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
                 className="text-center"
                 style={{
                   fontFamily: "'Cabinet Grotesk', sans-serif",
-                  fontSize: '10px',
-                  color: badge.earned ? '#FAFAFA' : '#888888',
+                  fontSize: '12px',
+                  color: badge.earned ? '#FAFAFA' : '#999999',
                   fontWeight: 600,
                   lineHeight: '1.2'
                 }}
@@ -333,8 +368,8 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
                 {badge.name}
               </p>
               {!badge.earned && (
-                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '9px', color: '#888888' }}>
-                  {badge.daysRequired} hari
+                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#999999' }}>
+                  Butuh {badge.daysRequired} hari
                 </p>
               )}
             </div>
@@ -374,16 +409,6 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
         </div>
       </div>
 
-      {portfolioNotice && (
-        <p
-          role="status"
-          className="mb-3 px-3 py-2 rounded-lg"
-          style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#FFD60A', background: '#FFD60A15', border: '1px solid #FFD60A40' }}
-        >
-          Skill Portfolio butuh akun supaya karyamu tersimpan dan bisa dibagikan. Masuk atau daftar dulu.
-        </p>
-      )}
-
       {/* Menu List */}
       <div
         className="flex flex-col overflow-hidden"
@@ -392,14 +417,18 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
           borderRadius: '12px'
         }}
       >
-        {menuItems.map((item, index) => (
+        {menuItems.map((item, index) => {
+          const soon = !item.onClick
+          return (
           <button
             key={item.id}
             onClick={item.onClick}
-            className="flex items-center justify-between transition-colors active:bg-[#2A2A2A]"
+            disabled={soon}
+            className="flex items-center justify-between transition-colors active:bg-[#2A2A2A] disabled:cursor-default"
             style={{
               padding: '14px 16px',
-              borderBottom: index < menuItems.length - 1 ? '0.5px solid #2A2A2A' : 'none'
+              minHeight: '52px',
+              borderBottom: index < menuItems.length - 1 ? '0.5px solid #2A2A2A' : 'none',
             }}
           >
             <div className="flex items-center gap-3">
@@ -409,18 +438,18 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
                   fontFamily: "'Cabinet Grotesk', sans-serif",
                   fontWeight: 500,
                   fontSize: '14px',
-                  color: '#FAFAFA'
+                  color: soon ? '#999999' : '#FAFAFA'
                 }}
               >
                 {item.label}
               </span>
               {item.badge && (
                 <span
-                  className="px-2 py-[2px] rounded-full text-[10px] ml-1"
+                  className="px-2 py-[2px] rounded-full text-xs ml-1"
                   style={{
                     fontFamily: "'Cabinet Grotesk', sans-serif",
-                    background: item.badge === "NEW" ? '#FF4D1C' : '#FF8C42',
-                    color: '#FFFFFF',
+                    background: '#2A2A2A',
+                    color: '#FAFAFA',
                     fontWeight: 700
                   }}
                 >
@@ -428,9 +457,16 @@ export default function ProfileScreen({ careerTrack, displayName, onSignOut, onD
                 </span>
               )}
             </div>
-            <ChevronRight className="w-5 h-5" color="#444444" />
+            {soon ? (
+              <span style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', fontWeight: 600, color: '#999999' }}>
+                Segera hadir
+              </span>
+            ) : (
+              <ChevronRight className="w-5 h-5" color="#888888" />
+            )}
           </button>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

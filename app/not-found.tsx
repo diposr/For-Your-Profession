@@ -1,4 +1,5 @@
 import Link from "next/link"
+import BrandLogo from "@/components/brand-logo"
 
 /**
  * FYP — Branded 404 Page
@@ -14,17 +15,8 @@ export default function NotFound() {
     >
       <div className="flex flex-col items-center text-center max-w-sm w-full gap-6">
         {/* FYP Wordmark */}
-        <h1
-          style={{
-            fontFamily: "'Cabinet Grotesk', sans-serif",
-            fontWeight: 800,
-            fontSize: '48px',
-            color: '#FAFAFA',
-            letterSpacing: '-0.03em',
-            lineHeight: 1,
-          }}
-        >
-          FYP
+        <h1 className="flex justify-center">
+          <BrandLogo height={56} />
         </h1>
 
         {/* Accent Divider */}

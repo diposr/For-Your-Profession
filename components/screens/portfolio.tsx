@@ -104,7 +104,7 @@ export default function PortfolioScreen({ onBack, onDisplayNameChange }: Portfol
   const publicCount = entries.filter((e) => e.isPublic).length
 
   return (
-    <div className="h-full flex flex-col p-5 safe-area-inset-top overflow-y-auto" style={{ background: "#0A0A0A" }}>
+    <div className="h-full flex flex-col p-5 overflow-y-auto *:shrink-0" style={{ background: "#0A0A0A" }}>
       {/* Header */}
       <div className="flex items-center gap-3 mb-5 pt-2">
         <button onClick={onBack} aria-label="Kembali ke profil" className="p-1 -ml-1">
@@ -153,7 +153,7 @@ export default function PortfolioScreen({ onBack, onDisplayNameChange }: Portfol
                     <h2 style={{ fontFamily: font, fontWeight: 700, fontSize: "18px", color: "#FAFAFA" }}>
                       {profile.displayName || "Tanpa nama"}
                     </h2>
-                    <p style={{ fontFamily: font, fontSize: "13px", color: profile.headline ? "#FF8C42" : "#666666", marginTop: "2px" }}>
+                    <p style={{ fontFamily: font, fontSize: "13px", color: profile.headline ? "#FF8C42" : "#999999", marginTop: "2px" }}>
                       {profile.headline || "Tambahkan headline, mis. “Aspiring Data Analyst · SQL & Tableau”"}
                     </p>
                   </div>
@@ -171,13 +171,13 @@ export default function PortfolioScreen({ onBack, onDisplayNameChange }: Portfol
                     {profile.bio}
                   </p>
                 ) : (
-                  <p className="mt-3" style={{ fontFamily: font, fontSize: "12px", color: "#666666" }}>
+                  <p className="mt-3" style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>
                     Belum ada bio. Ceritakan singkat siapa kamu dan apa yang sedang kamu pelajari.
                   </p>
                 )}
                 {profile.careerTrack && (
                   <span
-                    className="inline-block mt-3 px-2.5 py-1 rounded-full text-[11px]"
+                    className="inline-block mt-3 px-2.5 py-1 rounded-full text-xs"
                     style={{ fontFamily: font, fontWeight: 600, color: "#FF4D1C", border: "1px solid #FF4D1C" }}
                   >
                     {CAREER_LABELS[profile.careerTrack] ?? profile.careerTrack}
@@ -200,7 +200,7 @@ export default function PortfolioScreen({ onBack, onDisplayNameChange }: Portfol
           {/* Entries */}
           <h2
             className="uppercase mb-3"
-            style={{ fontFamily: font, color: "#888888", fontSize: "11px", letterSpacing: "0.1em", fontWeight: 600 }}
+            style={{ fontFamily: font, color: "#888888", fontSize: "12px", letterSpacing: "0.1em", fontWeight: 600 }}
           >
             Karya ({entries.length}) · {publicCount} publik
           </h2>
@@ -213,7 +213,7 @@ export default function PortfolioScreen({ onBack, onDisplayNameChange }: Portfol
 
           {entries.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-10 px-4 rounded-xl text-center" style={{ background: "#1C1C1C" }}>
-              <Briefcase className="w-8 h-8" color="#444444" />
+              <Briefcase className="w-8 h-8" color="#777777" />
               <p style={{ fontFamily: font, fontWeight: 600, fontSize: "14px", color: "#FAFAFA" }}>Belum ada karya</p>
               <p style={{ fontFamily: font, fontSize: "12px", color: "#888888", lineHeight: 1.5 }}>
                 Selesaikan Capstone Project di tab Quest (Hari 7). Karya yang kamu kirim akan muncul di sini.
@@ -282,10 +282,10 @@ function EntryCard({
           <Pencil className="w-3.5 h-3.5" color="#BBBBBB" />
         </button>
       </div>
-      <p style={{ fontFamily: font, fontSize: "11px", color: "#888888", marginTop: "4px" }}>
+      <p style={{ fontFamily: font, fontSize: "12px", color: "#888888", marginTop: "4px" }}>
         Capstone · {questTitle}
       </p>
-      <p style={{ fontFamily: font, fontSize: "11px", color: "#666666", marginTop: "2px" }}>
+      <p style={{ fontFamily: font, fontSize: "12px", color: "#999999", marginTop: "2px" }}>
         Dikirim sendiri {formatDate(entry.submittedAt)}
         {entry.updatedAt.slice(0, 10) !== entry.submittedAt.slice(0, 10) && ` · diperbarui ${formatDate(entry.updatedAt)}`}
       </p>
@@ -294,7 +294,7 @@ function EntryCard({
         {entry.skills.map((s) => (
           <span
             key={s}
-            className="px-2 py-0.5 rounded-full text-[10px]"
+            className="px-2 py-0.5 rounded-full text-xs"
             style={{ fontFamily: font, fontWeight: 600, color: "#FAFAFA", background: "#2A2A2A" }}
           >
             {s}
@@ -306,7 +306,7 @@ function EntryCard({
         {sections.map(([label, text]) =>
           text ? (
             <div key={label}>
-              <dt style={{ fontFamily: font, fontSize: "10px", fontWeight: 700, letterSpacing: "0.06em", color: "#888888" }}>
+              <dt style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.06em", color: "#888888" }}>
                 {label.toUpperCase()}
               </dt>
               <dd
@@ -403,10 +403,10 @@ function IdentityForm({
   const label = (text: string, count?: string) => (
     <span className="flex justify-between">
       <span style={{ fontFamily: font, fontSize: "12px", fontWeight: 600, color: "#BBBBBB" }}>{text}</span>
-      {count && <span style={{ fontFamily: font, fontSize: "10px", color: "#666666" }}>{count}</span>}
+      {count && <span style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>{count}</span>}
     </span>
   )
-  const err = (m?: string) => m && <span style={{ fontFamily: font, fontSize: "11px", color: "#FF6B6B" }}>{m}</span>
+  const err = (m?: string) => m && <span style={{ fontFamily: font, fontSize: "12px", color: "#FF6B6B" }}>{m}</span>
 
   return (
     <form

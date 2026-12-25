@@ -35,14 +35,14 @@ function Label({ text, hint }: { text: string; hint?: string }) {
   return (
     <span className="flex items-baseline justify-between gap-2">
       <span style={{ fontFamily: font, fontSize: "12px", fontWeight: 600, color: "#BBBBBB" }}>{text}</span>
-      {hint && <span style={{ fontFamily: font, fontSize: "10px", color: "#666666" }}>{hint}</span>}
+      {hint && <span style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>{hint}</span>}
     </span>
   )
 }
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null
-  return <span style={{ fontFamily: font, fontSize: "11px", color: "#FF6B6B" }}>{message}</span>
+  return <span style={{ fontFamily: font, fontSize: "12px", color: "#FF6B6B" }}>{message}</span>
 }
 
 export default function CapstoneSheet({ open, careerTrack, existing, onClose, onSaved }: CapstoneSheetProps) {
@@ -159,7 +159,7 @@ export default function CapstoneSheet({ open, careerTrack, existing, onClose, on
         {/* Header */}
         <div className="flex items-start justify-between gap-3 p-5 pb-3" style={{ borderBottom: "1px solid #1C1C1C" }}>
           <div>
-            <p style={{ fontFamily: font, fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", color: "#FF4D1C" }}>
+            <p style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", color: "#FF4D1C" }}>
               {existing ? "EDIT KARYA CAPSTONE" : "KIRIM KARYA CAPSTONE"}
             </p>
             <h2 id="capstone-title" style={{ fontFamily: font, fontSize: "18px", fontWeight: 700, color: "#FAFAFA", marginTop: "2px" }}>
@@ -177,7 +177,7 @@ export default function CapstoneSheet({ open, careerTrack, existing, onClose, on
             <span style={{ color: "#FAFAFA" }}>tetap privat</span> sampai kamu memilih untuk mempublikasikannya.
           </p>
           {!existing && hasDraft && (
-            <p style={{ fontFamily: font, fontSize: "11px", color: "#FFD60A" }}>
+            <p style={{ fontFamily: font, fontSize: "12px", color: "#FFD60A" }}>
               Draf tersimpan otomatis di perangkat ini.
             </p>
           )}
@@ -243,7 +243,7 @@ export default function CapstoneSheet({ open, careerTrack, existing, onClose, on
               placeholder="https://"
               style={fieldStyle}
             />
-            <span style={{ fontFamily: font, fontSize: "11px", color: "#666666" }}>{capstone.evidenceHint}</span>
+            <span style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>{capstone.evidenceHint}</span>
             <FieldError message={errors.evidenceUrl} />
           </label>
 

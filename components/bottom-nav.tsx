@@ -18,9 +18,10 @@ export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
 
   return (
     <nav
-      className="px-4 py-2 safe-area-inset-bottom flex-shrink-0"
+      className="px-4 pt-2 flex-shrink-0"
       style={{
         background: '#0A0A0A',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
         borderTop: '0.5px solid #2A2A2A'
       }}
     >
@@ -34,12 +35,12 @@ export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
               onClick={() => onTabChange(tab.id)}
               className="flex flex-col items-center gap-1 px-4 py-2 rounded-lg transition-colors"
               style={{ 
-                color: isActive ? '#FF4D1C' : '#444444'
+                color: isActive ? '#FF4D1C' : '#8A8A8A'
               }}
             >
               <Icon 
                 className="h-5 w-5 transition-colors" 
-                color={isActive ? '#FF4D1C' : '#444444'}
+                color={isActive ? '#FF4D1C' : '#8A8A8A'}
                 fill={isActive ? '#FF4D1C' : 'transparent'}
               />
               <span 

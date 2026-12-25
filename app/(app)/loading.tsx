@@ -1,3 +1,5 @@
+import BrandLogo from "@/components/brand-logo"
+
 /**
  * FYP — Branded Loading State
  * Shown by Next.js App Router while the React bundle downloads
@@ -12,17 +14,8 @@ export default function Loading() {
     >
       <div className="flex flex-col items-center gap-6">
         {/* FYP Wordmark */}
-        <h1
-          style={{
-            fontFamily: "'Cabinet Grotesk', sans-serif",
-            fontWeight: 800,
-            fontSize: '56px',
-            color: '#FAFAFA',
-            letterSpacing: '-0.03em',
-            lineHeight: 1,
-          }}
-        >
-          FYP
+        <h1 className="flex justify-center">
+          <BrandLogo height={80} />
         </h1>
 
         {/* Animated Accent Bar — pulses using the FYP primary color */}

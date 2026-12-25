@@ -2,7 +2,9 @@
 
 /**
  * Generate OG Image for FYP
- * Creates a 1200×630 PNG with dark background, FYP wordmark, tagline, and accent color
+ * 1200×630 PNG: dark background, the FYP wordmark logo, tagline, accent line.
+ * Uses public/logo-wordmark-light.png, so re-run this after changing the logo:
+ *   node scripts/generate-og-image.mjs
  */
 
 import sharp from 'sharp'
@@ -10,75 +12,51 @@ import path from 'path'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
+const LOGO_PATH = path.join(__dirname, '../public/logo-wordmark-light.png')
 const OUTPUT_PATH = path.join(__dirname, '../public/og-image.png')
 const WIDTH = 1200
 const HEIGHT = 630
-const BG_COLOR = '#131313'
+const BG_COLOR = '#0A0A0A'
 const ACCENT_COLOR = '#FF4D1C'
-const TEXT_COLOR = '#FFFFFF'
-const SUBTEXT_COLOR = '#A0A0A0'
+const SUBTEXT_COLOR = '#BBBBBB'
+const LOGO_HEIGHT = 260
 
 async function generateOGImage() {
-  try {
-    console.log('Generating OG image...')
+  console.log('Generating OG image...')
 
-    // Create SVG for the OG image
-    const svg = `
-      <svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@700;500&amp;display=swap');
-            .wordmark { font-family: 'Inter', 'Cabinet Grotesk', sans-serif; font-weight: 700; }
-            .tagline { font-family: 'Inter', 'Cabinet Grotesk', sans-serif; font-weight: 500; }
-          </style>
-        </defs>
+  const logo = await sharp(LOGO_PATH).resize({ height: LOGO_HEIGHT }).toBuffer()
+  const { width: logoWidth } = await sharp(logo).metadata()
 
-        <!-- Background -->
-        <rect width="${WIDTH}" height="${HEIGHT}" fill="${BG_COLOR}"/>
+  const background = `
+    <svg width="${WIDTH}" height="${HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="glow" cx="20%" cy="15%" r="70%">
+          <stop offset="0%" stop-color="${ACCENT_COLOR}" stop-opacity="0.18"/>
+          <stop offset="100%" stop-color="${ACCENT_COLOR}" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="${WIDTH}" height="${HEIGHT}" fill="${BG_COLOR}"/>
+      <rect width="${WIDTH}" height="${HEIGHT}" fill="url(#glow)"/>
+      <text x="${WIDTH / 2}" y="470" text-anchor="middle" fill="${SUBTEXT_COLOR}"
+        font-family="Inter, 'Segoe UI', Arial, sans-serif" font-weight="600" font-size="38">
+        Scroll Smarter, Learn Faster
+      </text>
+      <rect x="${WIDTH / 2 - 50}" y="505" width="100" height="5" fill="${ACCENT_COLOR}" rx="2.5"/>
+    </svg>
+  `
 
-        <!-- Accent decorative circle (top right) -->
-        <circle cx="${WIDTH - 200}" cy="150" r="80" fill="${ACCENT_COLOR}" opacity="0.1"/>
-        <circle cx="${WIDTH - 300}" cy="100" r="40" fill="${ACCENT_COLOR}" opacity="0.15"/>
+  await sharp(Buffer.from(background))
+    .composite([{ input: logo, top: 120, left: Math.round((WIDTH - logoWidth) / 2) }])
+    .png()
+    .toFile(OUTPUT_PATH)
 
-        <!-- FYP Wordmark -->
-        <text x="${WIDTH / 2}" y="280" text-anchor="middle" class="wordmark" fill="${TEXT_COLOR}" font-size="120" letter-spacing="-4">
-          FYP
-        </text>
-
-        <!-- Tagline -->
-        <text x="${WIDTH / 2}" y="380" text-anchor="middle" class="tagline" fill="${TEXT_COLOR}" font-size="36">
-          Scroll Smarter, Learn Faster
-        </text>
-
-        <!-- Accent line -->
-        <rect x="${WIDTH / 2 - 50}" y="430" width="100" height="4" fill="${ACCENT_COLOR}" rx="2"/>
-
-        <!-- Footer brand -->
-        <text x="${WIDTH / 2}" y="580" text-anchor="middle" class="tagline" fill="${SUBTEXT_COLOR}" font-size="20" opacity="0.6">
-          For Your Profession
-        </text>
-      </svg>
-    `
-
-    // Convert SVG to PNG
-    await sharp(Buffer.from(svg))
-      .resize(WIDTH, HEIGHT)
-      .png()
-      .toFile(OUTPUT_PATH)
-
-    console.log(`✓ OG image generated: ${OUTPUT_PATH}`)
-
-    // Verify file exists and get size
-    const stats = fs.statSync(OUTPUT_PATH)
-    console.log(`  Size: ${(stats.size / 1024).toFixed(2)} KB`)
-
-  } catch (error) {
-    console.error('Error generating OG image:', error)
-    process.exit(1)
-  }
+  const stats = fs.statSync(OUTPUT_PATH)
+  console.log(`✓ OG image generated: ${OUTPUT_PATH} (${(stats.size / 1024).toFixed(1)} KB)`)
 }
 
-generateOGImage()
+generateOGImage().catch((error) => {
+  console.error('Error generating OG image:', error)
+  process.exit(1)
+})

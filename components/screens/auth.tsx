@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react"
 import { Loader2 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
+import BrandLogo from "@/components/brand-logo"
 
 type Mode = "sign-in" | "sign-up"
 
@@ -98,16 +99,8 @@ export default function AuthScreen() {
       style={{ background: "#0A0A0A" }}
     >
       <div className="text-center mb-10">
-        <h1
-          style={{
-            fontFamily: font,
-            fontWeight: 800,
-            fontSize: "48px",
-            color: "#FAFAFA",
-            letterSpacing: "-0.03em",
-          }}
-        >
-          FYP
+        <h1 className="flex justify-center">
+          <BrandLogo height={64} />
         </h1>
         <p style={{ fontFamily: font, color: "#888888", fontSize: "15px", marginTop: "8px" }}>
           {isSignUp

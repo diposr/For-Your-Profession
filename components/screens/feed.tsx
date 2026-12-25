@@ -17,11 +17,40 @@ const careerLabels: Record<string, string> = {
   "product-manager": "Product Manager",
 }
 
-export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedScreenProps) {
+export default function FeedScreen({ careerTrack }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [filter, setFilter] = useState<"all" | "verified">("all")
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
   const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const flash = useCallback((message: string) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+    setNotice(message)
+    noticeTimer.current = setTimeout(() => setNotice(null), 2500)
+  }, [])
+
+  useEffect(() => () => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+  }, [])
+
+  const handleShare = useCallback(async (item: FeedItem) => {
+    const url = window.location.origin
+    const text = `${item.title} — belajar di FYP (For Your Profession)`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: item.title, text, url })
+        return
+      }
+      await navigator.clipboard.writeText(`${text}
+${url}`)
+      flash("Link disalin")
+    } catch (error) {
+      // User closed the share sheet: not an error worth showing.
+      if ((error as Error)?.name !== "AbortError") flash("Gagal membagikan, coba lagi")
+    }
+  }, [flash])
 
   const content = getCareerContent(careerTrack)
   const { totalXP, isHydrated } = useQuestProgress()
@@ -108,7 +137,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
     return (
       <div
         className="mx-auto overflow-hidden flex items-center justify-center"
-        style={{ maxWidth: '390px', height: '844px', background: '#0A0A0A' }}
+        style={{ height: '100%', background: '#0A0A0A' }}
       >
         <p style={{ color: '#888888' }}>No content available</p>
       </div>
@@ -147,7 +176,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
         className="flex-shrink-0 snap-start relative"
         style={{
           width: '100%',
-          height: '844px',
+          height: '100%',
           background: '#0A0A0A'
         }}
       >
@@ -190,7 +219,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
             <div className="flex items-center gap-2">
               {item.isSponsored && (
                 <span
-                  className="px-3 py-1.5 rounded-full text-[10px] uppercase"
+                  className="px-3 py-1.5 rounded-full text-xs uppercase"
                   style={{
                     fontFamily: "'Cabinet Grotesk', sans-serif",
                     fontWeight: 500,
@@ -227,8 +256,9 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
                 style={{
                   fontFamily: "'Cabinet Grotesk', sans-serif",
                   fontWeight: 500,
-                  fontSize: '11px',
-                  padding: '4px 12px',
+                  fontSize: '13px',
+                  padding: '0 16px',
+                  minHeight: '40px',
                   background: filter === "all" ? '#FF4D1C' : 'transparent',
                   border: `1px solid ${filter === "all" ? '#FF4D1C' : '#444444'}`,
                   color: filter === "all" ? '#FFFFFF' : '#888888'
@@ -242,8 +272,9 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
                 style={{
                   fontFamily: "'Cabinet Grotesk', sans-serif",
                   fontWeight: 500,
-                  fontSize: '11px',
-                  padding: '4px 12px',
+                  fontSize: '13px',
+                  padding: '0 16px',
+                  minHeight: '40px',
                   background: filter === "verified" ? '#FF4D1C' : 'transparent',
                   border: `1px solid ${filter === "verified" ? '#FF4D1C' : '#444444'}`,
                   color: filter === "verified" ? '#FFFFFF' : '#888888'
@@ -260,7 +291,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
           {/* Type Badge */}
           <div className="mb-6">
             <span
-              className="px-3 py-1 rounded-full text-[10px] uppercase tracking-wider"
+              className="px-3 py-1 rounded-full text-xs uppercase tracking-wider"
               style={{
                 fontFamily: "'Cabinet Grotesk', sans-serif",
                 fontWeight: 600,
@@ -292,6 +323,8 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
           {item.type === "video" && (
             <button
               className="mb-4"
+              aria-label={`Putar video: ${item.title}`}
+              onClick={() => flash("Pemutar video segera hadir")}
               style={{
                 cursor: 'pointer'
               }}
@@ -400,7 +433,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
               <span
                 style={{
                   fontFamily: "'Cabinet Grotesk', sans-serif",
-                  fontSize: '11px',
+                  fontSize: '12px',
                   color: '#888888'
                 }}
               >
@@ -423,6 +456,8 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
           <div className="flex items-center justify-center gap-6 mt-4">
             <button
               onClick={() => handleBookmark(item.id)}
+              aria-label={isBookmarked ? "Hapus dari simpanan" : "Simpan"}
+              aria-pressed={isBookmarked}
               className="w-11 h-11 rounded-full flex items-center justify-center transition-all"
               style={{
                 background: isBookmarked ? '#FF4D1C' : '#1C1C1C',
@@ -432,6 +467,8 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
               <Bookmark className="h-5 w-5" fill={isBookmarked ? "currentColor" : "none"} />
             </button>
             <button
+              onClick={() => handleShare(item)}
+              aria-label="Bagikan"
               className="w-11 h-11 rounded-full flex items-center justify-center transition-colors"
               style={{ background: '#1C1C1C', color: '#888888' }}
             >
@@ -439,6 +476,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
             </button>
             <button
               onClick={handleSkip}
+              aria-label="Konten berikutnya"
               className="w-11 h-11 rounded-full flex items-center justify-center transition-colors"
               style={{ background: '#1C1C1C', color: '#888888' }}
             >
@@ -459,7 +497,7 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
                 style={{
                   fontFamily: "'Cabinet Grotesk', sans-serif",
                   fontSize: '12px',
-                  color: '#444444'
+                  color: '#999999'
                 }}
               >
                 Geser untuk lanjut
@@ -473,21 +511,37 @@ export default function FeedScreen({ careerTrack, isFullscreen = false }: FeedSc
 
   return (
     <div
-      className={isFullscreen ? "relative w-full min-h-screen overflow-hidden" : "mx-auto relative overflow-hidden"}
+      className="relative w-full h-full overflow-hidden"
       style={{
-        ...(isFullscreen
-          ? { background: '#0A0A0A' }
-          : { maxWidth: '390px', height: '844px', background: '#0A0A0A' }
-        )
+        background: '#0A0A0A'
       }}
     >
       {/* Card Counter */}
       <CardCounter />
 
+      {notice && (
+        <div
+          role="status"
+          className="absolute left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full"
+          style={{
+            top: '50%',
+            fontFamily: "'Cabinet Grotesk', sans-serif",
+            fontSize: '14px',
+            fontWeight: 600,
+            background: '#FAFAFA',
+            color: '#0A0A0A',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {notice}
+        </div>
+      )}
+
       {/* Scroll Snap Container */}
       <div
         ref={scrollContainerRef}
-        className={isFullscreen ? "min-h-screen overflow-y-scroll snap-y snap-mandatory scrollbar-hide" : "h-full overflow-y-scroll snap-y snap-mandatory scrollbar-hide"}
+        className="h-full overflow-y-scroll snap-y snap-mandatory scrollbar-hide"
         style={{
           scrollBehavior: 'smooth'
         }}

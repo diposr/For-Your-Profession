@@ -6,6 +6,7 @@ import { createPublicClient } from "@/lib/supabase/public"
 import { isSupabaseConfigured } from "@/lib/supabase/config"
 import { getCareerContent } from "@/lib/content"
 import { SLUG_PATTERN } from "@/lib/slug"
+import BrandLogo from "@/components/brand-logo"
 
 // Always read fresh data: unpublishing must take effect immediately.
 export const dynamic = "force-dynamic"
@@ -122,9 +123,12 @@ export default async function PublicPortfolioPage({ params }: PageProps) {
       <style>{"#landing-splash{display:none!important}"}</style>
 
       <main className="mx-auto w-full px-5 py-10" style={{ maxWidth: "720px" }}>
-        <p style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.12em", color: "#FF4D1C" }}>
-          SKILL PORTFOLIO
-        </p>
+        <a href="/" className="inline-flex items-center gap-2" aria-label="FYP — For Your Profession">
+          <BrandLogo variant="mark" height={28} labelled={false} />
+          <span style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.12em", color: "#FF4D1C" }}>
+            SKILL PORTFOLIO
+          </span>
+        </a>
 
         {/* Identity */}
         <header className="mt-3 mb-8">
@@ -151,7 +155,7 @@ export default async function PublicPortfolioPage({ params }: PageProps) {
           )}
           {skills.length > 0 && (
             <div className="mt-5">
-              <p style={{ fontFamily: font, fontSize: "11px", fontWeight: 700, letterSpacing: "0.08em", color: "#888888" }}>
+              <p style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", color: "#888888" }}>
                 SKILL YANG DIGUNAKAN DALAM KARYA
               </p>
               <div className="flex flex-wrap gap-2 mt-2">
@@ -205,7 +209,7 @@ export default async function PublicPortfolioPage({ params }: PageProps) {
                         {entry.skills.map((s) => (
                           <span
                             key={s}
-                            className="px-2 py-0.5 rounded-full text-[11px]"
+                            className="px-2 py-0.5 rounded-full text-xs"
                             style={{ fontFamily: font, fontWeight: 600, background: "#242424" }}
                           >
                             {s}
@@ -218,7 +222,7 @@ export default async function PublicPortfolioPage({ params }: PageProps) {
                       {sections.map(([label, text]) =>
                         text ? (
                           <div key={label}>
-                            <dt style={{ fontFamily: font, fontSize: "11px", fontWeight: 700, letterSpacing: "0.06em", color: "#888888" }}>
+                            <dt style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, letterSpacing: "0.06em", color: "#888888" }}>
                               {label.toUpperCase()}
                             </dt>
                             <dd
@@ -253,7 +257,7 @@ export default async function PublicPortfolioPage({ params }: PageProps) {
 
         {/* Transparency */}
         <footer className="mt-10 pt-6" style={{ borderTop: "1px solid #242424" }}>
-          <p style={{ fontFamily: font, fontSize: "12px", color: "#777777", lineHeight: 1.6 }}>
+          <p style={{ fontFamily: font, fontSize: "12px", color: "#999999", lineHeight: 1.6 }}>
             Karya di halaman ini dikirim sendiri oleh pemiliknya sebagai tugas Capstone di FYP (For Your Profession).
             FYP mencatat tanggal pengiriman, tetapi tidak menilai atau memverifikasi isi karya. Silakan buka tautan
             karya untuk melihat hasil aslinya.

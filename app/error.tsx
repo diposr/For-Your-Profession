@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import BrandLogo from "@/components/brand-logo"
 
 /**
  * FYP — Branded Error Boundary
@@ -28,17 +29,8 @@ export default function GlobalError({
     >
       <div className="flex flex-col items-center text-center max-w-sm w-full gap-6">
         {/* FYP Wordmark */}
-        <h1
-          style={{
-            fontFamily: "'Cabinet Grotesk', sans-serif",
-            fontWeight: 800,
-            fontSize: '48px',
-            color: '#FAFAFA',
-            letterSpacing: '-0.03em',
-            lineHeight: 1,
-          }}
-        >
-          FYP
+        <h1 className="flex justify-center">
+          <BrandLogo height={56} />
         </h1>
 
         {/* Accent Divider */}
@@ -106,8 +98,8 @@ export default function GlobalError({
             style={{
               fontFamily: "'Cabinet Grotesk', sans-serif",
               fontWeight: 500,
-              fontSize: '11px',
-              color: '#444444',
+              fontSize: '12px',
+              color: '#999999',
               letterSpacing: '0.05em',
             }}
           >

@@ -94,7 +94,7 @@ export default function PortfolioShare({ slug, isPublic, displayName, publicEntr
       <label className="block mt-3">
         <span className="sr-only">Alamat portofolio</span>
         <div className="flex items-center rounded-lg overflow-hidden" style={{ border: "1px solid #2A2A2A", background: "#0F0F0F" }}>
-          <span className="pl-3 shrink-0" style={{ fontFamily: font, fontSize: "13px", color: "#666666" }}>
+          <span className="pl-3 shrink-0" style={{ fontFamily: font, fontSize: "13px", color: "#999999" }}>
             /p/
           </span>
           <input
@@ -114,13 +114,13 @@ export default function PortfolioShare({ slug, isPublic, displayName, publicEntr
         </div>
       </label>
       {(error || (cleanDraft && draftError)) && (
-        <p role="alert" className="mt-1.5" style={{ fontFamily: font, fontSize: "11px", color: "#FF6B6B" }}>
+        <p role="alert" className="mt-1.5" style={{ fontFamily: font, fontSize: "12px", color: "#FF6B6B" }}>
           {error ?? draftError}
         </p>
       )}
 
       {publicEntryCount === 0 && (
-        <p className="mt-2" style={{ fontFamily: font, fontSize: "11px", color: "#FFD60A" }}>
+        <p className="mt-2" style={{ fontFamily: font, fontSize: "12px", color: "#FFD60A" }}>
           Belum ada karya yang ditandai publik. Halamanmu hanya akan menampilkan profil.
         </p>
       )}

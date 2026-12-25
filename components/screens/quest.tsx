@@ -80,7 +80,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
 
   return (
     <div
-      className="h-full flex flex-col p-5 safe-area-inset-top overflow-y-auto"
+      className="h-full flex flex-col p-5 overflow-y-auto *:shrink-0"
       style={{ background: '#0A0A0A' }}
     >
       {syncError && (
@@ -197,7 +197,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
           style={{
             fontFamily: "'Cabinet Grotesk', sans-serif",
             color: '#888888',
-            fontSize: '11px',
+            fontSize: '12px',
             letterSpacing: '0.1em',
             fontWeight: 600
           }}
@@ -256,7 +256,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                           {completedCount}
                         </span>
                       ) : (
-                        <Lock className="w-3.5 h-3.5" color="#444444" />
+                        <Lock className="w-3.5 h-3.5" color="#777777" />
                       )}
                     </div>
                     <div className="text-left">
@@ -264,7 +264,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                         style={{
                           fontFamily: "'Cabinet Grotesk', sans-serif",
                           fontWeight: 600,
-                          fontSize: '11px',
+                          fontSize: '12px',
                           color: '#888888',
                           letterSpacing: '0.05em',
                           textTransform: 'uppercase'
@@ -289,7 +289,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                     <span
                       style={{
                         fontFamily: "'Cabinet Grotesk', sans-serif",
-                        fontSize: '11px',
+                        fontSize: '12px',
                         color: '#888888'
                       }}
                     >
@@ -354,7 +354,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                                 {task.title}
                               </h4>
                               <span
-                                className="px-1.5 py-0.5 rounded text-[10px] shrink-0"
+                                className="px-1.5 py-0.5 rounded text-xs shrink-0"
                                 style={{
                                   fontFamily: "'Cabinet Grotesk', sans-serif",
                                   fontWeight: 600,
@@ -369,7 +369,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                             <p
                               style={{
                                 fontFamily: "'Cabinet Grotesk', sans-serif",
-                                fontSize: '11px',
+                                fontSize: '12px',
                                 color: '#888888',
                                 marginBottom: '8px',
                                 lineHeight: '1.4'
@@ -382,18 +382,18 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                                 className="mb-2 p-2.5 rounded-md"
                                 style={{ background: '#1C1C1C', border: '1px solid #2A2A2A' }}
                               >
-                                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '11px', color: '#DDDDDD', lineHeight: 1.45 }}>
+                                <p style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#DDDDDD', lineHeight: 1.45 }}>
                                   {capstone.brief}
                                 </p>
                                 <ul className="mt-1.5 space-y-0.5">
                                   {capstone.deliverables.map((d) => (
-                                    <li key={d} style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '11px', color: '#888888' }}>
+                                    <li key={d} style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#888888' }}>
                                       • {d}
                                     </li>
                                   ))}
                                 </ul>
                                 {submission && (
-                                  <p className="mt-2" style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '11px', color: '#FFD60A' }}>
+                                  <p className="mt-2" style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '12px', color: '#FFD60A' }}>
                                     ✓ Terkirim: {submission.title} · masuk ke Skill Portfolio (privat)
                                   </p>
                                 )}
@@ -401,7 +401,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                             )}
                             <div className="flex items-center gap-2">
                               <span
-                                className="px-2 py-0.5 rounded-full text-[10px]"
+                                className="px-2 py-0.5 rounded-full text-xs"
                                 style={{
                                   fontFamily: "'Cabinet Grotesk', sans-serif",
                                   fontWeight: 500,
@@ -417,8 +417,9 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                                   onClick={() => setSheetOpen(true)}
                                   disabled={!isCloud}
                                   title={isCloud ? undefined : "Masuk untuk mengirim karya"}
-                                  className="ml-auto px-3 py-1 rounded-md text-[11px] transition-all active:scale-95 disabled:opacity-50"
+                                  className="ml-auto px-4 rounded-lg text-sm transition-all active:scale-95 disabled:opacity-50"
                                   style={{
+                                  minHeight: '40px',
                                     fontFamily: "'Cabinet Grotesk', sans-serif",
                                     fontWeight: 700,
                                     background: submission ? 'transparent' : '#FFD60A',
@@ -431,8 +432,9 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                               ) : (
                               <button
                                 onClick={() => handleTaskToggle(task)}
-                                className="ml-auto px-3 py-1 rounded-md text-[11px] transition-all active:scale-95"
+                                className="ml-auto px-4 rounded-lg text-sm transition-all active:scale-95"
                                 style={{
+                                  minHeight: '40px',
                                   fontFamily: "'Cabinet Grotesk', sans-serif",
                                   fontWeight: 600,
                                   background: isCompleted ? 'transparent' : '#FF4D1C',
@@ -463,7 +465,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
           style={{
             fontFamily: "'Cabinet Grotesk', sans-serif",
             color: '#888888',
-            fontSize: '11px',
+            fontSize: '12px',
             letterSpacing: '0.1em',
             fontWeight: 600
           }}
@@ -579,7 +581,7 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
               borderRadius: '12px'
             }}
           >
-            <Lock className="w-5 h-5 shrink-0" color="#444444" />
+            <Lock className="w-5 h-5 shrink-0" color="#777777" />
             <h3
               style={{
                 fontFamily: "'Cabinet Grotesk', sans-serif",
@@ -621,20 +623,21 @@ export default function QuestScreen({ careerTrack }: QuestScreenProps) {
                 Rp 29.000 / bulan
               </p>
             </div>
-            <button
-              className="transition-colors active:opacity-80 shrink-0"
+            {/* Payments aren't built yet: a label, not a button that does nothing. */}
+            <span
+              className="shrink-0"
               style={{
-                background: '#FF4D1C',
-                color: '#FFFFFF',
+                border: '1px solid #FF4D1C',
+                color: '#FF8C42',
                 fontFamily: "'Cabinet Grotesk', sans-serif",
                 fontWeight: 600,
                 fontSize: '12px',
                 borderRadius: '8px',
-                padding: '8px 14px'
+                padding: '8px 12px'
               }}
             >
-              Upgrade
-            </button>
+              Segera hadir
+            </span>
           </div>
         </div>
       </div>
