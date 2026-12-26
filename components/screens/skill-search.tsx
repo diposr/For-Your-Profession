@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import {
   ArrowRight,
-  Bot,
   ChartColumn,
+  ChevronDown,
   ChevronRight,
   Compass,
   Database,
@@ -18,6 +18,7 @@ import {
   Mic,
   Palette,
   PenLine,
+  Play,
   Presentation,
   Search,
   ShieldCheck,
@@ -25,30 +26,26 @@ import {
   Sparkles,
   Table2,
   Target,
-  User,
   Users,
   Workflow,
   X,
 } from "lucide-react"
-import { LEVEL_OPTIONS, type LearnerLevel } from "@/lib/learner"
-import { detectTrack, sanitizeSkillQuery, SKILL_QUERY_MAX, TRACK_LABELS } from "@/lib/skill-pack"
-import {
-  firstName,
-  greetingFor,
-  recommendedSkills,
-  TREND_SOURCES,
-  TRENDING_SKILLS,
-  type DiscoverySkill,
-  type SkillIcon,
-} from "@/lib/skill-discovery"
+import { LEVEL_OPTIONS, levelLabel, type LearnerLevel } from "@/lib/learner"
+import { detectTrack, sanitizeSkillQuery, SKILL_QUERY_MAX } from "@/lib/skill-pack"
+import { firstName, greetingFor, recommendedSkills, TREND_SOURCES, TRENDING_SKILLS, type DiscoverySkill, type SkillIcon } from "@/lib/skill-discovery"
 import type { CareerTrackId } from "@/lib/content"
 
 const font = "'Cabinet Grotesk', sans-serif"
+/** Suggestions before anything is typed: six to eight at most (Algolia), so six. */
+const MAX_SUGGESTIONS = 6
+/** Feeds shown under "Lanjutkan" before "Lihat semua". */
+const CONTINUE_PREVIEW = 3
 
-export interface RecentPack {
+export interface ContinueItem {
+  /** Pack id, or TRACK_FEED for the career-track Feed. */
   id: string
   title: string
-  source: "ai" | "curated"
+  source: "ai" | "curated" | "track"
 }
 
 export interface SkillSearchProps {
@@ -56,26 +53,24 @@ export interface SkillSearchProps {
   reserveTop?: boolean
   /** Set while a feed is being generated for this query. */
   loadingQuery?: string | null
+  /** Why the last search could not open a feed. Curated skills are offered under it. */
   error?: string | null
-  notice?: string | null
   onSubmit: (query: string, level: LearnerLevel | null) => void
   onCancel?: () => void
-  /** Back to the Feed that was open before the search. */
-  onClose?: () => void
-  recent?: readonly RecentPack[]
-  onOpenRecent?: (id: string) => void
-  onRemoveRecent?: (id: string) => void
-  /** The learner's career-track Feed, when they have one. */
-  trackFeed?: { label: string; onOpen: () => void } | null
+  /** Feeds to resume, the last one opened first. */
+  continueItems?: readonly ContinueItem[]
+  onOpenFeed?: (id: string) => void
+  /** Removes a skill feed from this device (never the career-track Feed). */
+  onRemoveFeed?: (id: string) => void
   /** Visitor without an account (cloud mode): generating needs sign-in. */
   signedOut?: boolean
   onSignIn?: () => void
-  /** Demo mode: only skills with FYP's own content work, so only those are suggested. */
+  /** Demo mode: only skills with FYP's own content work, so only those are offered. */
   curatedOnly?: boolean
   initialLevel?: LearnerLevel | null
   /** For the greeting. */
   displayName?: string | null
-  /** Track the recommendations follow; null shows one starter per track. */
+  /** Track of the curated skills offered when AI can't help; null gives one per track. */
   recommendTrack?: CareerTrackId | null
   /** Clock for the greeting (tests). */
   now?: Date
@@ -83,9 +78,14 @@ export interface SkillSearchProps {
 
 const STAGES = ["Menyusun materi singkat", "Membuat kuis", "Mencari video pendek", "Merapikan feed kamu"]
 
+const SOURCE_LABELS: Record<ContinueItem["source"], string> = {
+  ai: "Feed AI",
+  curated: "Materi kurasi FYP",
+  track: "Materi, lowongan, dan tantangan kerja",
+}
+
 const ICONS: Record<SkillIcon, typeof Sparkles> = {
   sparkles: Sparkles,
-  bot: Bot,
   chart: ChartColumn,
   shield: ShieldCheck,
   mic: Mic,
@@ -105,23 +105,28 @@ const ICONS: Record<SkillIcon, typeof Sparkles> = {
   presentation: Presentation,
 }
 
+const sectionTitle = { fontFamily: font, fontWeight: 800, fontSize: "18px", color: "#FAFAFA" } as const
+const quietButton = { fontFamily: font, fontSize: "14px", fontWeight: 600, color: "#999999" } as const
+
+const uniqueByQuery = <T extends DiscoverySkill>(skills: readonly T[]) => skills.filter((s, i) => skills.findIndex((o) => o.query === s.query) === i)
+
 /**
- * The first screen: greeting, "what skill do you want to learn?", a search
- * bar with a level filter, trending skills and recommendations. Submitting
- * asks the server's AI for a pack (lessons, quizzes, videos) that opens as a Feed.
+ * The search home, the first screen: one question and one search box, then
+ * at most two short lists (feeds to resume, trending skills). Built after
+ * search-first and learning apps: one dominant element and quiet suggestions
+ * (Perplexity, Duolingo), six or so suggestions before typing, recent items
+ * for people who return (Algolia), and optional settings folded away.
+ * Submitting asks the server's AI for a pack that opens as a Feed.
  */
 export default function SkillSearchScreen({
   reserveTop = false,
   loadingQuery = null,
   error = null,
-  notice = null,
   onSubmit,
   onCancel,
-  onClose,
-  recent = [],
-  onOpenRecent,
-  onRemoveRecent,
-  trackFeed = null,
+  continueItems = [],
+  onOpenFeed,
+  onRemoveFeed,
   signedOut = false,
   onSignIn,
   curatedOnly = false,
@@ -132,13 +137,13 @@ export default function SkillSearchScreen({
 }: SkillSearchProps) {
   const [query, setQuery] = useState("")
   const [level, setLevel] = useState<LearnerLevel | null>(initialLevel)
-  const [filterOpen, setFilterOpen] = useState(false)
+  const [levelOpen, setLevelOpen] = useState(false)
   const [sourcesOpen, setSourcesOpen] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const inputId = useId()
-  const filterId = useId()
-  const sourcesId = useId()
+  const ids = useId()
 
   if (loadingQuery !== null) {
     return <GeneratingView query={loadingQuery} reserveTop={reserveTop} onCancel={onCancel} curatedOnly={curatedOnly} />
@@ -146,8 +151,13 @@ export default function SkillSearchScreen({
 
   const name = firstName(displayName)
   const greeting = greetingFor(now ?? new Date())
-  const trending = curatedOnly ? TRENDING_SKILLS.filter((s) => detectTrack(s.query)) : TRENDING_SKILLS
-  const recommendations = recommendedSkills(recommendTrack)
+  const curated = recommendedSkills(recommendTrack)
+  // Demo mode has FYP's own content only, so it offers that instead of trends.
+  const suggestions: readonly DiscoverySkill[] = curatedOnly
+    ? uniqueByQuery<DiscoverySkill>([...TRENDING_SKILLS.filter((s) => detectTrack(s.query) !== null), ...curated]).slice(0, MAX_SUGGESTIONS)
+    : TRENDING_SKILLS.slice(0, MAX_SUGGESTIONS)
+  const removable = Boolean(onRemoveFeed) && continueItems.some((item) => item.source !== "track")
+  const listed = showAll ? continueItems : continueItems.slice(0, CONTINUE_PREVIEW)
 
   const submit = (value: string) => {
     const clean = sanitizeSkillQuery(value)
@@ -169,182 +179,219 @@ export default function SkillSearchScreen({
   }
 
   return (
-    <div className={`min-h-full flex flex-col ${reserveTop ? "pt-14" : "pt-5"} pb-8`} style={{ background: "#0A0A0A" }}>
-      {/* Greeting */}
-      <header className="px-5 flex items-center gap-3">
-        <span
-          className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center"
-          style={{ background: "linear-gradient(135deg, #FF4D1C, #FF8C42)", fontFamily: font, fontWeight: 800, fontSize: "20px", color: "#FFFFFF" }}
-          aria-hidden
-        >
-          {name ? name.charAt(0).toUpperCase() : <User className="w-6 h-6" />}
-        </span>
-        <div className="flex-1 min-w-0">
-          <p className="truncate" style={{ fontFamily: font, fontSize: "14px", color: "#999999" }}>
-            {name ? `${greeting}, ${name}` : greeting}
-          </p>
-          <h1 style={{ fontFamily: font, fontWeight: 800, fontSize: "23px", lineHeight: 1.15, color: "#FAFAFA" }}>Mau belajar skill apa hari ini?</h1>
-        </div>
-        {onClose ? (
+    <div className={`min-h-full flex flex-col px-5 ${reserveTop ? "pt-14" : "pt-6"} pb-10`} style={{ background: "#0A0A0A" }}>
+      <div className="flex items-center justify-between gap-3 min-h-10">
+        <p className="truncate" style={{ fontFamily: font, fontSize: "15px", fontWeight: 600, color: "#999999" }}>
+          {name ? `${greeting}, ${name}` : greeting}
+        </p>
+        {signedOut && onSignIn && (
           <button
-            onClick={onClose}
-            aria-label="Kembali ke feed"
-            className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-            style={{ background: "#1C1C1C", border: "1px solid #2E2E2E", color: "#FAFAFA" }}
+            onClick={onSignIn}
+            className="h-10 px-4 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+            style={{ fontFamily: font, fontSize: "14px", fontWeight: 700, color: "#FF4D1C", border: "1px solid #FF4D1C66" }}
           >
-            <X className="w-5 h-5" />
+            Masuk
           </button>
-        ) : (
-          signedOut &&
-          onSignIn && (
-            <button
-              onClick={onSignIn}
-              className="h-10 px-3 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-              style={{ fontFamily: font, fontSize: "14px", fontWeight: 700, color: "#FF4D1C", border: "1px solid #FF4D1C66" }}
-            >
-              Masuk
-            </button>
-          )
         )}
-      </header>
+      </div>
+      <h1 className="mt-1" style={{ fontFamily: font, fontWeight: 800, fontSize: "28px", lineHeight: 1.15, letterSpacing: "-0.02em", color: "#FAFAFA" }}>
+        Mau belajar skill apa hari ini?
+      </h1>
 
-      {/* Search + level filter */}
-      <form onSubmit={handleSubmit} className="px-5 mt-5" role="search">
-        <div className="flex items-stretch gap-3">
-          <label htmlFor={inputId} className="sr-only">
-            Skill yang mau dipelajari
-          </label>
-          <div className="flex-1 min-w-0 flex items-center gap-2 h-14 pl-4 pr-2 rounded-2xl" style={{ background: "#161616", border: "1px solid #2A2A2A" }}>
-            <Search className="w-5 h-5 shrink-0" color="#888888" aria-hidden />
-            <input
-              ref={inputRef}
-              id={inputId}
-              type="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              value={query}
-              maxLength={SKILL_QUERY_MAX}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                if (hint) setHint(null)
-              }}
-              placeholder="Cari skill, mis. Excel"
-              className="flex-1 min-w-0 bg-transparent outline-none"
-              style={{ fontFamily: font, fontSize: "16px", fontWeight: 600, color: "#FAFAFA" }}
-            />
-            {query.trim() && (
-              <button
-                type="submit"
-                aria-label="Buat feed"
-                className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-                style={{ background: "#FF4D1C", color: "#FFFFFF" }}
-              >
-                <ArrowRight className="w-5 h-5" />
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setFilterOpen((open) => !open)}
-            aria-expanded={filterOpen}
-            aria-controls={filterId}
-            aria-label={level ? `Filter level: ${LEVEL_OPTIONS.find((o) => o.id === level)?.label}` : "Filter level"}
-            className="relative w-14 h-14 shrink-0 flex items-center justify-center rounded-2xl focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-            style={{ background: "linear-gradient(135deg, #FF4D1C, #FF8C42)", color: "#FFFFFF", boxShadow: "0 8px 20px rgba(255,77,28,0.3)" }}
-          >
-            <SlidersHorizontal className="w-5 h-5" aria-hidden />
-            {level && <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full" style={{ background: "#FFD60A", border: "2px solid #FF6A2E" }} />}
-          </button>
+      {/* The search box is the one bright element on the screen. */}
+      <form onSubmit={handleSubmit} className="mt-5" role="search">
+        <label htmlFor={`${ids}-input`} className="sr-only">
+          Skill yang mau dipelajari
+        </label>
+        <div className="flex items-center gap-2 h-14 pl-4 pr-2 rounded-2xl focus-within:ring-2 focus-within:ring-[#FF4D1C]" style={{ background: "#FAFAFA" }}>
+          <Search className="w-5 h-5 shrink-0" color="#555555" aria-hidden />
+          <input
+            ref={inputRef}
+            id={`${ids}-input`}
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            value={query}
+            maxLength={SKILL_QUERY_MAX}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              if (hint) setHint(null)
+            }}
+            placeholder="Ketik skill, mis. Excel atau SEO"
+            className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-[#6B6B6B]"
+            style={{ fontFamily: font, fontSize: "16px", fontWeight: 600, color: "#0A0A0A" }}
+          />
+          {query.trim() && (
+            <button
+              type="submit"
+              aria-label="Buat feed"
+              className="w-10 h-10 shrink-0 flex items-center justify-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF4D1C]"
+              style={{ background: "#FF4D1C", color: "#FFFFFF" }}
+            >
+              <ArrowRight className="w-5 h-5" aria-hidden />
+            </button>
+          )}
         </div>
 
-        {filterOpen && (
-          <fieldset id={filterId} className="mt-3 p-4 rounded-2xl" style={{ background: "#141414", border: "1px solid #242424" }}>
-            <legend className="sr-only">Level kamu</legend>
-            <p style={{ fontFamily: font, fontSize: "13px", fontWeight: 700, color: "#FAFAFA" }}>Level kamu di skill ini</p>
-            <p style={{ fontFamily: font, fontSize: "12px", color: "#888888" }}>Materi disesuaikan dengan level yang kamu pilih.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {LEVEL_OPTIONS.map((option) => {
-                const selected = level === option.id
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setLevel(selected ? null : option.id)}
-                    className="h-9 px-3 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-                    style={{
-                      fontFamily: font,
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      background: selected ? "#FF4D1C" : "#1C1C1C",
-                      color: selected ? "#FFFFFF" : "#BBBBBB",
-                      border: `1px solid ${selected ? "#FF4D1C" : "#2E2E2E"}`,
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
-            </div>
+        {/* Level is optional, so it stays folded until asked for. */}
+        <button
+          type="button"
+          onClick={() => setLevelOpen((open) => !open)}
+          aria-expanded={levelOpen}
+          aria-controls={`${ids}-level`}
+          className="mt-2 -ml-1 flex items-center gap-1.5 h-10 px-1 rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+          style={{ ...quietButton, color: level ? "#FF8C42" : "#999999" }}
+        >
+          <SlidersHorizontal className="w-4 h-4" aria-hidden />
+          {level ? `Level: ${levelLabel(level)}` : "Atur level (opsional)"}
+          <ChevronDown className="w-4 h-4 transition-transform" style={{ transform: levelOpen ? "rotate(180deg)" : "none" }} aria-hidden />
+        </button>
+        {levelOpen && (
+          <fieldset id={`${ids}-level`} className="mt-1 flex flex-wrap gap-2">
+            <legend className="sr-only">Level kamu di skill ini</legend>
+            {LEVEL_OPTIONS.map((option) => {
+              const selected = level === option.id
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setLevel(selected ? null : option.id)}
+                  className="h-10 px-3.5 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+                  style={{
+                    fontFamily: font,
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    background: selected ? "#FF4D1C" : "#161616",
+                    color: selected ? "#FFFFFF" : "#CCCCCC",
+                    border: `1px solid ${selected ? "#FF4D1C" : "#2A2A2A"}`,
+                  }}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
           </fieldset>
         )}
 
-        {(hint || error) && (
-          <p role="alert" className="mt-3" style={{ fontFamily: font, fontSize: "14px", lineHeight: 1.45, color: "#FF6B6B" }}>
-            {hint ?? error}
+        {hint && (
+          <p role="alert" className="mt-2" style={{ fontFamily: font, fontSize: "14px", lineHeight: 1.45, color: "#FF8A8A" }}>
+            {hint}
           </p>
         )}
-        {notice && !hint && !error && (
-          <p role="status" className="mt-3" style={{ fontFamily: font, fontSize: "14px", lineHeight: 1.45, color: "#FFD60A" }}>
-            {notice}
+        {signedOut && !hint && (
+          <p className="mt-1" style={{ fontFamily: font, fontSize: "13px", color: "#888888" }}>
+            Gratis. Masuk dulu supaya feed-nya bisa dibuat.
           </p>
         )}
-        {signedOut && !hint && !error && (
-          <p className="mt-3" style={{ fontFamily: font, fontSize: "13px", color: "#888888" }}>
-            Feed dibuat setelah kamu masuk. Gratis.
+        {curatedOnly && (
+          <p className="mt-1" style={{ fontFamily: font, fontSize: "13px", color: "#888888" }}>
+            Mode demo: pakai materi kurasi FYP, tanpa AI.
           </p>
         )}
       </form>
 
-      {/* Trending */}
-      <section className="mx-5 mt-6 p-4 rounded-3xl" style={{ background: "#141414", border: "1px solid #222222" }} aria-labelledby={`${sourcesId}-title`}>
-        <div className="flex items-center justify-between">
-          <h2 id={`${sourcesId}-title`} style={{ fontFamily: font, fontWeight: 800, fontSize: "20px", color: "#FAFAFA" }}>
-            Lagi tren
-          </h2>
-          <button
-            type="button"
-            onClick={() => setSourcesOpen((open) => !open)}
-            aria-expanded={sourcesOpen}
-            aria-controls={sourcesId}
-            className="flex items-center gap-1 h-9 px-2 -mr-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-            style={{ fontFamily: font, fontSize: "13px", fontWeight: 600, color: "#999999" }}
-          >
-            <Info className="w-4 h-4" aria-hidden /> Sumber
-          </button>
+      {/* When AI can't help: say why, and offer skills whose content is already here. */}
+      {error && (
+        <div className="mt-4 p-4 rounded-2xl" style={{ background: "#1A1111", border: "1px solid #FF6B6B40" }}>
+          <p role="alert" style={{ fontFamily: font, fontSize: "14px", lineHeight: 1.45, color: "#FF9A9A" }}>
+            {error}
+          </p>
+          {!curatedOnly && <ChipList skills={curated} onPick={pick} label="Skill yang materinya sudah tersedia" className="mt-3" />}
         </div>
-        <ul className="mt-3 -mx-4 px-4 flex gap-3 overflow-x-auto scrollbar-hide snap-x" aria-label="Skill yang lagi tren">
-          {trending.map((skill) => (
-            <li key={skill.query} className="snap-start shrink-0">
+      )}
+
+      {continueItems.length > 0 && (
+        <section className="mt-8" aria-labelledby={`${ids}-continue`}>
+          <div className="flex items-center justify-between">
+            <h2 id={`${ids}-continue`} style={sectionTitle}>
+              Lanjutkan
+            </h2>
+            {removable && (
               <button
                 type="button"
-                onClick={() => pick(skill)}
-                className="w-[76px] flex flex-col items-center gap-2 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+                onClick={() => setEditing((on) => !on)}
+                className="h-10 px-2 -mr-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+                style={quietButton}
               >
-                <Thumb skill={skill} size={72} rounded={20} iconSize={30} />
-                <span className="text-center" style={{ fontFamily: font, fontSize: "12px", fontWeight: 700, lineHeight: 1.2, color: "#E5E5E5" }}>
-                  {skill.label}
-                </span>
+                {editing ? "Selesai" : "Kelola"}
               </button>
-            </li>
-          ))}
-        </ul>
-        {sourcesOpen && (
-          <div id={sourcesId} className="mt-4 pt-3" style={{ borderTop: "1px solid #242424" }}>
-            <p style={{ fontFamily: font, fontSize: "12px", lineHeight: 1.5, color: "#999999" }}>
-              Dipilih dari skill yang naik di laporan berikut (dicek 26 Des 2026). Edisi Indonesia untuk daftar skill LinkedIn 2026 belum ada, jadi dipakai edisi AS.
+            )}
+          </div>
+          <ul className="mt-3 rounded-2xl overflow-hidden" style={{ background: "#141414" }}>
+            {listed.map((item, index) => (
+              <li key={item.id} className="flex items-center" style={{ borderTop: index ? "0.5px solid #262626" : "none" }}>
+                <button
+                  type="button"
+                  onClick={() => onOpenFeed?.(item.id)}
+                  className="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#FFD60A]"
+                >
+                  <span className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center" style={{ background: "#1F1F1F" }}>
+                    {item.source === "track" ? <Compass className="w-5 h-5" color="#FFD60A" aria-hidden /> : <Play className="w-5 h-5" color="#FF8C42" aria-hidden />}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate" style={{ fontFamily: font, fontWeight: 700, fontSize: "15px", color: "#FAFAFA" }}>
+                      {item.title}
+                    </span>
+                    <span className="block truncate" style={{ fontFamily: font, fontSize: "12px", color: "#888888" }}>
+                      {SOURCE_LABELS[item.source]}
+                    </span>
+                  </span>
+                  {!editing && <ChevronRight className="w-5 h-5 shrink-0" color="#555555" aria-hidden />}
+                </button>
+                {editing && item.source !== "track" && onRemoveFeed && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveFeed(item.id)}
+                    aria-label={`Hapus feed ${item.title}`}
+                    className="w-12 h-12 mr-1 shrink-0 flex items-center justify-center rounded-xl focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+                    style={{ color: "#BBBBBB" }}
+                  >
+                    <X className="w-5 h-5" aria-hidden />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {continueItems.length > CONTINUE_PREVIEW && (
+            <button
+              type="button"
+              onClick={() => setShowAll((all) => !all)}
+              className="mt-1 -ml-1 h-10 px-1 rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+              style={{ ...quietButton, color: "#FF8C42" }}
+            >
+              {showAll ? "Tampilkan lebih sedikit" : `Lihat semua (${continueItems.length})`}
+            </button>
+          )}
+        </section>
+      )}
+
+      <section className="mt-8" aria-labelledby={`${ids}-trend`}>
+        <div className="flex items-center justify-between">
+          <h2 id={`${ids}-trend`} style={sectionTitle}>
+            {curatedOnly ? "Coba skill ini" : "Lagi tren"}
+          </h2>
+          {!curatedOnly && (
+            <button
+              type="button"
+              onClick={() => setSourcesOpen((open) => !open)}
+              aria-expanded={sourcesOpen}
+              aria-controls={`${ids}-sources`}
+              className="flex items-center gap-1 h-10 px-2 -mr-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+              style={quietButton}
+            >
+              <Info className="w-4 h-4" aria-hidden />
+              Sumber
+            </button>
+          )}
+        </div>
+        <ChipList skills={suggestions} onPick={pick} label={curatedOnly ? "Skill dengan materi kurasi FYP" : "Skill yang lagi tren"} className="mt-3" />
+        {sourcesOpen && !curatedOnly && (
+          <div id={`${ids}-sources`} className="mt-4 p-4 rounded-2xl" style={{ background: "#141414" }}>
+            <p style={{ fontFamily: font, fontSize: "13px", lineHeight: 1.5, color: "#AAAAAA" }}>
+              Dipilih dari skill yang naik di laporan berikut (dicek 26 Des 2026). Daftar skill LinkedIn 2026 edisi Indonesia belum ada, jadi dipakai edisi AS.
             </p>
-            <ul className="mt-2 flex flex-col gap-1">
+            <ul className="mt-2 flex flex-col gap-1.5">
               {TREND_SOURCES.map((source) => (
                 <li key={source.url}>
                   <a
@@ -352,16 +399,16 @@ export default function SkillSearchScreen({
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline underline-offset-2"
-                    style={{ fontFamily: font, fontSize: "12px", color: "#FF8C42" }}
+                    style={{ fontFamily: font, fontSize: "13px", color: "#FF8C42" }}
                   >
                     {source.label}
                   </a>
                 </li>
               ))}
             </ul>
-            <ul className="mt-3 flex flex-col gap-1.5">
-              {trending.map((skill) => (
-                <li key={skill.query} style={{ fontFamily: font, fontSize: "12px", lineHeight: 1.45, color: "#BBBBBB" }}>
+            <ul className="mt-3 flex flex-col gap-2">
+              {TRENDING_SKILLS.slice(0, MAX_SUGGESTIONS).map((skill) => (
+                <li key={skill.query} style={{ fontFamily: font, fontSize: "13px", lineHeight: 1.45, color: "#BBBBBB" }}>
                   <strong style={{ color: "#FAFAFA" }}>{skill.label}</strong>: {skill.why}
                 </li>
               ))}
@@ -369,129 +416,31 @@ export default function SkillSearchScreen({
           </div>
         )}
       </section>
-
-      {/* Recommended */}
-      <section className="mt-7" aria-label={recommendations.title}>
-        <div className="px-5">
-          <h2 style={{ fontFamily: font, fontWeight: 800, fontSize: "20px", color: "#FAFAFA" }}>{recommendations.title}</h2>
-          <p style={{ fontFamily: font, fontSize: "13px", color: "#888888" }}>{recommendations.subtitle}</p>
-        </div>
-        <ul className="mt-3 px-5 flex gap-4 overflow-x-auto scrollbar-hide snap-x snap-mandatory">
-          {recommendations.items.map((skill) => (
-            <li key={skill.query} className="snap-center shrink-0">
-              <button
-                type="button"
-                onClick={() => pick(skill)}
-                className="w-[236px] p-3 rounded-3xl text-left focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-                style={{ background: "#141414", border: "1px solid #222222" }}
-              >
-                <Illustration skill={skill} />
-                <span className="block mt-3 px-1 truncate" style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>
-                  {skill.label}
-                </span>
-                <span className="block px-1 pb-1" style={{ fontFamily: font, fontSize: "13px", color: "#888888" }}>
-                  Jalur {TRACK_LABELS[skill.track]} · materi, kuis, video
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* Continue */}
-      {(trackFeed || recent.length > 0) && (
-        <section className="px-5 mt-7" aria-label="Lanjutkan belajar">
-          <h2 style={{ fontFamily: font, fontWeight: 800, fontSize: "20px", color: "#FAFAFA" }}>Lanjutkan</h2>
-          <ul className="mt-3 flex flex-col gap-2">
-            {trackFeed && (
-              <li>
-                <RowButton onClick={trackFeed.onOpen}>
-                  <Compass className="w-5 h-5 shrink-0" color="#FFD60A" aria-hidden />
-                  <span className="flex-1 min-w-0">
-                    <span className="block truncate" style={{ fontFamily: font, fontWeight: 700, fontSize: "15px", color: "#FAFAFA" }}>
-                      Feed jalur {trackFeed.label}
-                    </span>
-                    <span className="block" style={{ fontFamily: font, fontSize: "12px", color: "#888888" }}>
-                      Materi kurasi FYP, lowongan, dan tantangan kerja
-                    </span>
-                  </span>
-                </RowButton>
-              </li>
-            )}
-            {recent.map((pack) => (
-              <li key={pack.id} className="flex items-center gap-2">
-                <RowButton onClick={() => onOpenRecent?.(pack.id)}>
-                  <SourceBadge source={pack.source} />
-                  <span className="flex-1 min-w-0 truncate" style={{ fontFamily: font, fontWeight: 700, fontSize: "15px", color: "#FAFAFA" }}>
-                    {pack.title}
-                  </span>
-                </RowButton>
-                {onRemoveRecent && (
-                  <button
-                    onClick={() => onRemoveRecent(pack.id)}
-                    aria-label={`Hapus feed ${pack.title}`}
-                    className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl"
-                    style={{ background: "#141414", color: "#888888" }}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <p className="px-5 mt-auto pt-8" style={{ fontFamily: font, fontSize: "12px", lineHeight: 1.5, color: "#666666" }}>
-        {curatedOnly
-          ? "Mode demo: feed disusun dari materi kurasi FYP, tanpa AI."
-          : "Materi disusun AI (Claude) dan bisa saja keliru, jadi cek ulang hal yang penting. Ada batas skill baru per hari untuk tiap akun."}
-      </p>
     </div>
   )
 }
 
-function RowButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+/** Quiet chips: lighter than the search box, so they never compete with it. */
+function ChipList({ skills, onPick, label, className = "" }: { skills: readonly DiscoverySkill[]; onPick: (skill: DiscoverySkill) => void; label: string; className?: string }) {
   return (
-    <button
-      onClick={onClick}
-      className="flex-1 w-full min-w-0 flex items-center gap-3 p-3 rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-      style={{ background: "#141414", border: "1px solid #222222" }}
-    >
-      {children}
-      <ChevronRight className="w-5 h-5 shrink-0" color="#666666" aria-hidden />
-    </button>
-  )
-}
-
-/** Square gradient thumbnail with the skill's icon (no stock photos: nothing to license). */
-function Thumb({ skill, size, rounded, iconSize }: { skill: DiscoverySkill; size: number; rounded: number; iconSize: number }) {
-  const Icon = ICONS[skill.icon]
-  return (
-    <span
-      className="relative flex items-center justify-center overflow-hidden"
-      style={{ width: size, height: size, borderRadius: rounded, background: `linear-gradient(140deg, ${skill.colors[0]}, ${skill.colors[1]})` }}
-      aria-hidden
-    >
-      <span className="absolute -right-3 -bottom-3 rounded-full" style={{ width: size * 0.7, height: size * 0.7, background: "rgba(255,255,255,0.14)" }} />
-      <Icon className="relative" style={{ width: iconSize, height: iconSize }} color="#FFFFFF" strokeWidth={2} />
-    </span>
-  )
-}
-
-/** Card artwork for a recommendation. */
-function Illustration({ skill }: { skill: DiscoverySkill }) {
-  const Icon = ICONS[skill.icon]
-  return (
-    <span
-      className="relative block h-[140px] rounded-2xl overflow-hidden"
-      style={{ background: `linear-gradient(150deg, ${skill.colors[0]}, ${skill.colors[1]})` }}
-      aria-hidden
-    >
-      <span className="absolute -right-8 -top-10 w-36 h-36 rounded-full" style={{ background: "rgba(255,255,255,0.12)" }} />
-      <span className="absolute -left-6 -bottom-12 w-32 h-32 rounded-full" style={{ background: "rgba(0,0,0,0.12)" }} />
-      <Icon className="absolute left-5 bottom-5" style={{ width: 56, height: 56 }} color="#FFFFFF" strokeWidth={1.75} />
-    </span>
+    <ul className={`flex flex-wrap gap-2 ${className}`} aria-label={label}>
+      {skills.map((skill) => {
+        const Icon = ICONS[skill.icon]
+        return (
+          <li key={skill.query}>
+            <button
+              type="button"
+              onClick={() => onPick(skill)}
+              className="h-10 px-3.5 flex items-center gap-2 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+              style={{ background: "#161616", border: "1px solid #2A2A2A" }}
+            >
+              <Icon className="w-4 h-4 shrink-0" color="#FF8C42" aria-hidden />
+              <span style={{ fontFamily: font, fontSize: "14px", fontWeight: 600, color: "#E5E5E5" }}>{skill.label}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -557,6 +506,11 @@ function GeneratingView({
           Batal
         </button>
       )}
+      <p className="mt-10 max-w-[300px]" style={{ fontFamily: font, fontSize: "12px", lineHeight: 1.5, color: "#666666" }}>
+        {curatedOnly
+          ? "Mode demo: feed disusun dari materi kurasi FYP, tanpa AI."
+          : "Materi disusun AI (Claude) dan bisa saja keliru, jadi cek ulang hal yang penting. Ada batas skill baru per hari untuk tiap akun."}
+      </p>
     </div>
   )
 }

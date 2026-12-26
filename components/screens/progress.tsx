@@ -8,6 +8,7 @@ import CampusCode from "@/components/campus-code"
 import QuestScreen from "@/components/screens/quest"
 import { useActivity } from "@/hooks/use-activity"
 import { useTarget } from "@/hooks/use-target"
+import { useBackLayer } from "@/hooks/use-back-layer"
 import { challengesForTrack } from "@/lib/challenge"
 import { READINESS_DISCLAIMER } from "@/lib/skill-progress"
 import type { MyAccess } from "@/app/actions/entitlements"
@@ -81,6 +82,7 @@ export default function ProgressScreen({
   const target = useTarget()
   const { activity } = useActivity()
   const [view, setView] = useState<"main" | "plan">("main")
+  useBackLayer(view === "plan", () => setView("main"))
   const challenge = challengesForTrack(target.goal.track)[0] ?? null
   const s = target.summary
 

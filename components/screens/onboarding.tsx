@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { Loader2, ArrowLeft } from "lucide-react"
-import BrandLogo from "@/components/brand-logo"
 import LearnerOptions from "@/components/learner-options"
 import JobGoalForm, { TRACK_CHOICES } from "@/components/job-goal-form"
 import SkillMap from "@/components/skill-map"
@@ -21,6 +20,7 @@ import {
 import { onboardingSteps, stepAnswered, type OnboardingStep } from "@/lib/onboarding"
 import { READINESS_DISCLAIMER } from "@/lib/skill-progress"
 import { defaultRoleForTrack } from "@/lib/roles"
+import { useBackLayer } from "@/hooks/use-back-layer"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
@@ -84,6 +84,9 @@ export default function OnboardingScreen({ onComplete, initialCareer, existingGo
     [track, analysis]
   )
 
+  // The phone's Back goes one question back (the first question's Back leaves the setup, see page.tsx).
+  useBackLayer(index > 0 && !saving, () => setIndex((i) => Math.max(0, i - 1)))
+
   // Move focus to the new question after Lanjut / Kembali (not on first load).
   useEffect(() => {
     if (firstRender.current) {
@@ -128,19 +131,14 @@ export default function OnboardingScreen({ onComplete, initialCareer, existingGo
   if (!step) return null
 
   return (
-    <div className="min-h-dvh md:min-h-full flex flex-col px-5 pt-10 pb-8 safe-area-inset-top safe-area-inset-bottom" style={{ background: "#0A0A0A" }}>
-      {/* Same logo on every step, so the flow feels like one screen */}
-      <div className="text-center mb-5 -mt-2">
-        <h1 className="flex justify-center">
-          <BrandLogo height={56} />
-        </h1>
-      </div>
-
-      {/* Back + progress over the remaining questions */}
-      <div className="flex items-center gap-3 mb-5">
-        {index > 0 ? (
+    <div className="min-h-dvh md:min-h-full flex flex-col px-5 pt-4 pb-8 safe-area-inset-top safe-area-inset-bottom" style={{ background: "#0A0A0A" }}>
+      <h1 className="sr-only">Atur target belajar</h1>
+      {/* Back + progress over the remaining questions. On the first question
+          Back leaves the setup (nothing is saved), so there is always a way out. */}
+      <div className="flex items-center gap-3 mb-6">
+        {index > 0 || onSkip ? (
           <button
-            onClick={() => setIndex(index - 1)}
+            onClick={() => (index > 0 ? setIndex(index - 1) : onSkip?.())}
             disabled={saving}
             aria-label="Kembali"
             className="w-10 h-10 -ml-2 flex items-center justify-center flex-shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"

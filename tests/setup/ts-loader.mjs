@@ -28,6 +28,9 @@ export async function resolve(specifier, context, nextResolve) {
     const file = findFile(base)
     if (file) return { url: pathToFileURL(file).href, shortCircuit: true }
   }
+  // Next's entry points ("next/headers", ...) are CommonJS files and the package
+  // has no exports map, so ESM needs the ".js" that Next's own bundler adds.
+  if (/^next\/[\w-]+$/.test(specifier)) return nextResolve(`${specifier}.js`, context)
   return nextResolve(specifier, context)
 }
 

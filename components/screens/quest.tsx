@@ -6,6 +6,7 @@ import { getCareerContent, getCapstone, getLevel, isCapstoneTask, QuestTask } fr
 import { getMySubmission, type Submission } from "@/app/actions/submissions"
 import CapstoneSheet from "@/components/capstone-sheet"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
+import { useBackLayer } from "@/hooks/use-back-layer"
 import { levelLabel, type LearnerLevel } from "@/lib/learner"
 import { QUEST_GUIDANCE, recommendQuestTask } from "@/lib/quest-level"
 
@@ -45,6 +46,8 @@ export default function QuestScreen({ careerTrack, onOpenInFeed, learnerLevel }:
   const [submission, setSubmission] = useState<Submission | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
+  // Back closes the Capstone sheet first (NN/g: bottom sheets should close on Back).
+  useBackLayer(sheetOpen, () => setSheetOpen(false))
 
   useEffect(() => {
     if (!isCloud || !capstone) return

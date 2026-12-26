@@ -5,8 +5,8 @@ import { CAREER_TRACK_IDS } from "@/lib/content"
 import { detectTrack, sanitizeSkillQuery, SKILL_QUERY_MAX } from "@/lib/skill-pack"
 
 describe("trending skills", () => {
-  test("every trending skill is a valid query with a reason and a source exists", () => {
-    assert.ok(TRENDING_SKILLS.length >= 6)
+  test("six to eight valid queries, each with a reason, and the sources are links", () => {
+    assert.ok(TRENDING_SKILLS.length >= 6 && TRENDING_SKILLS.length <= 8)
     const queries = new Set<string>()
     for (const skill of TRENDING_SKILLS) {
       assert.equal(sanitizeSkillQuery(skill.query), skill.query, skill.query)
@@ -19,29 +19,26 @@ describe("trending skills", () => {
     for (const source of TREND_SOURCES) assert.match(source.url, /^https:\/\//)
   })
 
-  test("at least some trending skills have FYP content, so demo mode still shows the row", () => {
+  test("at least some trending skills have FYP content, so demo mode still offers them", () => {
     assert.ok(TRENDING_SKILLS.some((s) => detectTrack(s.query) !== null))
   })
 })
 
-describe("recommended skills", () => {
+describe("curated skills (offered when AI can't help)", () => {
   test("without a track: one starter per career track", () => {
-    const rec = recommendedSkills(null)
-    assert.equal(rec.title, "Mulai dari sini")
-    assert.deepEqual([...rec.items.map((s) => s.track)].sort(), [...CAREER_TRACK_IDS].sort())
+    assert.deepEqual([...recommendedSkills(null).map((s) => s.track)].sort(), [...CAREER_TRACK_IDS].sort())
   })
 
   test("with a track: that track's skills only", () => {
     for (const track of CAREER_TRACK_IDS) {
-      const rec = recommendedSkills(track)
-      assert.equal(rec.title, "Rekomendasi untukmu")
-      assert.ok(rec.items.length >= 3)
-      for (const skill of rec.items) assert.equal(skill.track, track)
+      const skills = recommendedSkills(track)
+      assert.ok(skills.length >= 3)
+      for (const skill of skills) assert.equal(skill.track, track)
     }
   })
 
-  test("every recommendation maps back to its own track, so the curated feed works without AI", () => {
-    const all = [recommendedSkills(null), ...CAREER_TRACK_IDS.map((t) => recommendedSkills(t))].flatMap((r) => r.items)
+  test("every one maps back to its own track, so the curated feed opens without AI", () => {
+    const all = [recommendedSkills(null), ...CAREER_TRACK_IDS.map((t) => recommendedSkills(t))].flat()
     for (const skill of all) assert.equal(detectTrack(skill.query), skill.track, skill.query)
   })
 })

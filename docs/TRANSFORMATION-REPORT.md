@@ -49,9 +49,9 @@ Verifikasi di browser untuk putaran ini **belum** dilakukan (lihat D.30).
 
 | Tab | Isi |
 |---|---|
-| **Untukmu** | Layar search skill (sapaan, search bar dengan filter level, "Lagi tren", rekomendasi) atau Feed yang sedang dibuka. Feed punya 4 kategori kartu: Belajar, Latihan, Lowongan, Tips Karier. |
+| **Untukmu** | Layar search skill (sapaan, satu search bar, level opsional yang dilipat, "Lanjutkan", "Lagi tren"; lihat 14b) atau Feed yang sedang dibuka, dengan tombol Kembali di kiri atas (lihat 14c). Feed punya 4 kategori kartu: Belajar, Latihan, Lowongan, Tips Karier. |
 | **Progres** | Kartu target; ringkasan materi, kuis, latihan, dan skill; peta skill dengan status per kompetensi; tantangan kerja; Rencana 7 Hari (Quest lama); Job Ready Pack; kode kampus. |
-| **Profil** | Tersimpan (lowongan, materi, dan tips yang disimpan, dengan filter), target pekerjaan, Lowongan, Progres & peta skill, Level & Tujuan, portofolio, badge, Ajak teman. |
+| **Profil** | Nama, level, dan target; Skill Portfolio; satu baris statistik (Total XP, Hari quest, Badge); Skill Badges; lalu dua menu: **Belajar & karier** (Tersimpan, Target pekerjaan, Level & Tujuan, Lowongan) dan **Akun** (Ajak teman, Keluar). |
 
 **Layar overlay:** Tersimpan, detail lowongan, daftar lowongan, tantangan kerja, Job Ready Pack, ubah target.
 
@@ -59,7 +59,9 @@ Tab "quest" yang tersimpan dari versi lama otomatis dibuka sebagai Progres, dan 
 
 ### 4. Alur pengguna sekarang
 
-1. **Buka FYP → Onboarding.**
+Sejak 14a, pengguna baru mulai dari layar search skill. Alur di bawah adalah alur target pekerjaan, yang dibuka lewat Profil > Target pekerjaan, tombol "Lengkapi", atau Feed jalur.
+
+1. **Atur target pekerjaan.**
    - "Pekerjaan apa yang kamu incar?": teks bebas dengan saran.
    - Deskripsi lowongan opsional; preferensi lokasi, mode kerja, dan tipe kerja juga opsional.
    - Judul yang tidak dikenali minta pilih jalur terdekat.
@@ -76,7 +78,7 @@ Tab "quest" yang tersimpan dari versi lama otomatis dibuka sebagai Progres, dan 
    - Isinya: syarat, skill, lokasi, tipe, pengalaman, pendidikan, gaji ("Tidak dicantumkan" bila kosong), sumber, tanggal terbit, batas waktu, dan status (Aktif / Segera ditutup / Mungkin sudah tidak aktif / Sudah ditutup).
    - Kecocokan skill ditulis "X dari Y skill sudah kamu pelajari di FYP", lengkap dengan alasan lowongan itu muncul. Tidak pernah ditampilkan sebagai peluang diterima.
    - Lamar membuka halaman resmi di tab baru. Untuk lowongan contoh, tombolnya nonaktif dan diganti "Cari lowongan nyata".
-6. **Simpan dan lanjutkan.** Simpan lowongan atau konten, lalu buka lagi dari Profil > Tersimpan. Kunjungan berikutnya langsung masuk Feed tanpa onboarding ulang.
+6. **Simpan dan lanjutkan.** Simpan lowongan atau konten, lalu buka lagi dari Profil > Tersimpan. Kunjungan berikutnya dibuka di layar search, dan Feed terakhir ada paling atas di "Lanjutkan" (satu ketukan), tanpa onboarding ulang. Mode demo tetap langsung membuka Feed.
 7. **Progres dan tantangan kerja mini.** Tantangan Data Analyst berisi data penjualan 6 bulan sebuah toko fiktif: baca tren, hitung nilai rata-rata pesanan, tafsirkan grafik, lalu tulis rekomendasi.
 
 ### 5. Fitur yang dipertahankan
@@ -223,7 +225,7 @@ Provider React: `ActivityProvider` (`hooks/use-activity.tsx`) dan `TargetProvide
 **Yang berubah dari alur sebelumnya.**
 
 - Onboarding target pekerjaan tidak lagi dipaksa. Pengguna lama yang sudah punya target tetap membuka Feed jalurnya. Target pekerjaan, peta skill, dan lowongan tetap ada lewat Profil ("Lengkapi"), Progres, dan tombol target di Feed jalur.
-- Header Feed punya tombol search.
+- Header Feed punya tombol Kembali di kiri atas, yang membawa ke layar search (menggantikan ikon search, lihat 14c).
 - Kuis AI ikut menambah XP (`lib/quiz-registry.ts`).
 - Kartu AI tidak bisa disimpan ke Tersimpan, karena Tersimpan hanya mengenal katalog FYP.
 
@@ -241,21 +243,92 @@ Provider React: `ActivityProvider` (`hooks/use-activity.tsx`) dan `TargetProvide
 - **[Belum diuji]** Migrasi `20261227000000_ai_generations.sql` belum diterapkan; skrip cek `supabase/tests/ai_generations_check.sql` belum dijalankan. Sampai diterapkan, batas harian dihitung per instance server (lunak, hilang saat restart).
 - **[Butuh uji nyata]** Waktu tunggu generasi (target di bawah 30 detik) dan batas durasi fungsi Vercel (`maxDuration = 60`).
 
-### 14b. Layar search: tren dan rekomendasi
+### 14b. Layar search: dirapikan
 
-Tata letaknya mengikuti referensi aplikasi travel dari tim (sapaan, search bar + tombol filter, baris "Popular", carousel "Recommended"), tetapi tetap memakai tema gelap dan oranye FYP.
+Versi pertama (commit `23e9eee`) mengikuti referensi aplikasi travel dari tim: avatar, tombol filter, 8 skill tren, dan carousel rekomendasi. Hasilnya terlalu ramai, jadi layar ini dirapikan berdasarkan pola aplikasi sejenis (lihat "Referensi UI" di 14c). Tema gelap dan oranye FYP tetap.
 
-- **Sapaan:** avatar inisial, "Selamat pagi/siang/sore/malam" menurut jam WIB, dan nama depan dari profil (bila login).
-- **Search bar + tombol filter:** tombol oranye membuka pilihan level (opsional). Titik kuning muncul bila level dipilih.
-- **"Lagi tren":** 8 skill yang naik di laporan pasar kerja (`TRENDING_SKILLS` di `lib/skill-discovery.ts`). Tombol "Sumber" menampilkan link laporan dan alasan tiap skill. Sumber, dicek 26 Des 2026:
-  - WEF Future of Jobs Report 2025 (AI & big data, keamanan siber, literasi teknologi, berpikir kreatif, berpikir analitis);
-  - LinkedIn Skills on the Rise 2026, **edisi AS** (prompt engineering, AI for business, otomasi alur kerja, public speaking, social media branding). Edisi Indonesia untuk daftar skill belum ditemukan;
-  - LinkedIn Jobs on the Rise 2025 Indonesia (cyber security engineer, SOC analyst).
-- **Rekomendasi:** 4 skill inti jalur target pengguna. Tanpa target: satu skill awal dari tiap jalur ("Mulai dari sini"). Semua rekomendasi punya materi kurasi FYP, jadi tetap jalan tanpa AI (diuji: `detectTrack` tiap rekomendasi = jalurnya).
-- **Mode demo:** hanya skill tren yang punya materi kurasi yang tampil (saat ini Analisis Data dan Social Branding).
-- **Gambar:** kotak gradien + ikon lucide, bukan foto stok, supaya tidak ada urusan lisensi.
+Urutan dari atas:
+
+- **Sapaan:** "Selamat pagi/siang/sore/malam" menurut jam WIB, plus nama depan dari profil (bila login). Pengunjung yang belum login melihat tombol "Masuk".
+- **Judul dan satu search bar putih,** elemen paling menonjol di layar. Tombol kirim oranye baru muncul setelah ada teks.
+- **Level (opsional), dilipat:** "Atur level (opsional)" membuka pilihan level. Setelah dipilih, tertulis "Level: …".
+- **"Lanjutkan":** Feed yang pernah dibuka (Feed jalur dan pack skill), yang terakhir dibuka paling atas. Tiga tampil dulu, sisanya lewat "Lihat semua (N)". Tombol hapus baru muncul setelah "Kelola".
+- **"Lagi tren":** 6 skill dari `TRENDING_SKILLS` di `lib/skill-discovery.ts` (sebelumnya 8; panduan pencarian menyarankan 6–8 saran sebelum mengetik): Prompt AI, Analisis Data, Keamanan Siber, Public Speaking, Otomasi Kerja, Social Branding. Tombol "Sumber" menampilkan link laporan dan alasan tiap skill. Sumber, dicek 26 Des 2026:
+  - WEF Future of Jobs Report 2025: AI & big data (#1 skill yang naik), networks & cybersecurity (#2), analytical thinking (skill inti paling dicari);
+  - LinkedIn Skills on the Rise 2026, **edisi AS**: AI engineering & implementation (termasuk prompt engineering), workflow automation, executive & stakeholder communications; daftar marketing: social media branding. Edisi Indonesia untuk daftar skill belum ditemukan;
+  - LinkedIn Jobs on the Rise 2025 Indonesia: cyber security engineer dan SOC analyst.
+- **Skill kurasi FYP** (materinya jalan tanpa AI) tidak lagi tampil sebagai carousel. Skill ini muncul saat AI tidak bisa membantu: di bawah pesan error (skill jalur pengguna, atau satu skill awal per jalur) dan di mode demo. Diuji: `detectTrack` tiap skill kurasi = jalurnya.
+- **Mode demo:** "Coba skill ini" berisi maksimal 6 skill yang punya materi kurasi (skill tren yang termasuk jalur FYP, lalu skill kurasi). Tidak ada panggilan AI.
+- **Catatan AI** ("Materi disusun AI (Claude) dan bisa saja keliru…", batas harian) dipindah ke layar saat feed sedang disusun.
+- **Ikon:** chip memakai ikon lucide, bukan foto stok, supaya tidak ada urusan lisensi.
 
 Daftar tren ditulis manual di kode. Belum ada pembaruan otomatis dari data pencarian pengguna. **[Butuh keputusan]**: siapa yang memperbarui daftar ini dan seberapa sering.
+
+### 14c. Navigasi Kembali dan perapian UI
+
+**Masalah.** Setelah memilih skill atau jalur (mis. Data Analyst), pengguna tidak bisa kembali ke layar sebelumnya:
+
+- header Feed tidak punya tombol Kembali, hanya ikon search;
+- pertanyaan pertama setup target tidak punya tombol Kembali di atas;
+- tombol atau gestur Back di ponsel dan browser tidak ditangani.
+
+**Perbaikan.**
+
+- Semua layar penuh memakai tombol Kembali yang sama: panah di kiri atas, label aksesibel "Kembali".
+  - Feed → layar search.
+  - Pertanyaan pertama setup → keluar dari setup, tanpa menyimpan.
+  - Pertanyaan berikutnya → pertanyaan sebelumnya.
+- Back di ponsel/browser menutup layer teratas:
+  - Feed di atas layar search;
+  - overlay (Tersimpan, detail lowongan, daftar lowongan, tantangan, Job Ready Pack, ubah target);
+  - setup target dan tiap langkahnya;
+  - sub-layar Profil, Rencana 7 Hari, sheet Capstone, ajakan login;
+  - proses penyusunan feed AI (Back membatalkan).
+- Mengetuk tab Untukmu saat sedang di Feed juga kembali ke layar search.
+- Implementasi: `lib/back-stack.ts` (logika murni, diuji) dan `hooks/use-back-layer.ts`.
+  - Selama ada layer terbuka, aplikasi menyimpan **satu** entri history penjaga. State Next.js (`__NA`) ikut disalin, supaya router Next 16 tidak me-reload halaman.
+  - Back menutup layer teratas. Bila masih ada layer lain, penjaga dipasang lagi.
+  - Menutup layer dari dalam aplikasi ikut mengambil kembali penjaganya.
+  - `history.back()` tidak dipanggil bila URL sudah berubah, dan penjaga lama setelah reload dibuang.
+
+**Perapian lain.**
+
+- **Profil:** 9 menu menjadi 6, dalam dua grup. Yang dihapus karena mengulang kontrol lain:
+  - Bagikan Portofolio (sama dengan kartu Skill Portfolio);
+  - Badge Collection (sama dengan baris Skill Badges);
+  - Progres & peta skill (sudah ada tab Progres);
+  - daftar Skill di Jalur Ini, kartu XP terpisah, dan "Tugas Selesai" (statistik digabung jadi satu baris).
+- **Setup target:** logo di atas dihapus supaya pertanyaan langsung terlihat. Judul halaman tetap ada untuk pembaca layar.
+- **Toast simpan** menyebut lokasinya: "Disimpan di Profil > Tersimpan".
+
+**Status verifikasi.**
+
+- **[Teruji]** `tests/back-stack.test.ts`: 7 tes dengan history browser palsu. `tests/screens-nav.test.tsx`: 8 tes render (header Feed, menu Profil, Kembali di setup).
+- **[Butuh uji nyata]** Back di perangkat nyata: gestur Android Chrome, swipe iOS Safari, tombol Back browser desktop. Dicek di preview Vercel.
+
+**Referensi UI** (dicari 26 Des 2026):
+
+- Satu elemen dominan dan 6–8 saran sebelum mengetik:
+  - [Algolia: mobile search done right](https://www.algolia.com/blog/ux/mobile-search-done-right-common-pitfalls-and-best-practices)
+  - [UX Magazine: designing autosuggest](https://uxmag.com/articles/best-practices-designing-autosuggest-experiences)
+  - [Panduan desain Perplexity](https://blakecrosley.com/guides/design/perplexity)
+  - [Studi kasus pencarian Spotify](https://theuxologist.com/case-studies/finding-music-fast-with-spotifys-smart-search)
+- Beranda ringkas dan "lanjutkan" untuk pengguna yang kembali:
+  - [Teardown Duolingo](https://mascofast.com/blog/duolingo-app-experience-teardown)
+  - [Sistem desain Duolingo](https://oh-my-design.kr/design-systems/duolingo)
+  - [Lazarev: app home page](https://www.lazarev.agency/articles/app-home-page)
+  - [Redesign Coursera](https://medium.com/@aacashkumar/coursewala-the-all-new-coursera-mobile-app-redesign-ui-ux-case-study-62ab70558164)
+  - [Studi kasus MySkill](https://medium.com/@bimotaufiq17/ux-case-study-revamping-the-home-page-bootcamp-program-on-the-website-v1-myskill-id-cef91fd70d78)
+  - [Ulasan Headway](https://www.shortform.com/blog/hub/product/headway-app-review/)
+  - [Redesign WiFi Study](https://uxplanet.org/revamped-online-education-and-career-portal-experience-wifi-study-app-redesign-d1f36692e747)
+- Progressive disclosure:
+  - [Digia](https://www.digia.tech/post/progressive-disclosure-mobile-ux/)
+- Jalan keluar yang mudah ditemukan, Back menutup lapisan:
+  - [NN/g: user control and freedom](https://www.nngroup.com/articles/user-control-and-freedom/)
+  - [NN/g: state of mobile UX](https://www.nngroup.com/articles/state-mobile-ux/)
+  - [NN/g: bottom sheets](https://www.nngroup.com/articles/bottom-sheet/)
+  - [Deepsync: tombol Back di SPA](https://deepsync.in/blog/back-button-behavior-in-single-page-apps)
+  - [MDN: History API](https://developer.mozilla.org/docs/Web/API/History_API/Working_with_the_History_API)
 
 ### 15. Sumber data lowongan dan batasannya
 
@@ -388,7 +461,7 @@ Tidak ada angka pendapatan, CAC, LTV, retensi, atau WTP yang diklaim.
 
 ### 26. Hasil tes
 
-**[Terverifikasi]** `npm run test` (26 Des 2026, setelah layar search baru): **271 lulus, 0 gagal** (52 suite). Putaran transformasi pertama: 217. Sebelum transformasi: 140.
+**[Terverifikasi]** `npm run test` (26 Des 2026, setelah navigasi Kembali dan perapian UI): **287 lulus, 0 gagal** (56 suite). Setelah layar search baru: 271. Putaran transformasi pertama: 217. Sebelum transformasi: 140.
 
 Suite baru dan yang diperbarui:
 
@@ -424,8 +497,17 @@ Suite baru dan yang diperbarui:
   - billing: tidak ada checkout, benefit tidak bisa dipakai, parsing harga, status entitlement dari tanggal, tingkat akses, kode kohort;
   - analytics: 23 event, props bebas atau email dibuang, validasi event, atribusi, kode kampus tidak masuk event;
   - migrasi tab.
-- `tests/screens.test.ts`: render layar Job Ready Pack (tanpa tombol beli, semua benefit "Belum tersedia", sekali bayar), peta skill, dan layar search (sapaan, filter level, "Lagi tren", rekomendasi per jalur, mode demo, saat memuat).
-- `tests/skill-discovery.test.ts`: daftar tren valid dan bersumber, rekomendasi per jalur dan fallback kurasinya, sapaan menurut jam WIB, nama depan.
+- `tests/screens.test.ts`: render layar Job Ready Pack (tanpa tombol beli, semua benefit "Belum tersedia", sekali bayar), peta skill, dan layar search (sapaan, satu search bar, level dilipat, 6 skill tren, sumber dilipat, "Lanjutkan" dengan urutan, "Kelola", dan "Lihat semua", belum login, mode demo, error dengan skill kurasi, catatan AI saat memuat).
+- `tests/skill-discovery.test.ts`: daftar tren (6–8) valid dan bersumber, skill kurasi per jalur dan fallback-nya, sapaan menurut jam WIB, nama depan.
+- `tests/back-stack.test.ts` (baru):
+  - satu entri history penjaga yang mempertahankan state Next.js;
+  - Back hanya menutup layer teratas, dan penjaga kembali selama masih ada layer;
+  - ganti layer tanpa menumpuk history;
+  - tutup dari dalam aplikasi, termasuk buka lagi saat Back sendiri sedang berjalan;
+  - penjaga lama setelah reload dibuang;
+  - tidak ada `history.back()` setelah pindah halaman.
+- `tests/screens-nav.test.tsx` (baru): header Feed (Kembali di kiri atas, judul, label KURASI/AI, chip target), menu Profil (dua grup, entri ganda hilang, satu baris statistik), tombol Kembali di setup target.
+- `tests/setup/ts-loader.mjs`: kini me-resolve `next/headers` dan entry Next lain (file CommonJS tanpa peta `exports`), supaya layar yang mengimpor server action bisa dirender di tes.
 - `tests/onboarding.test.ts` (diperbarui): langkah job → level → goal → map, markup langkah pekerjaan, akun lama.
 
 ### 27. TypeScript
@@ -440,10 +522,11 @@ Suite baru dan yang diperbarui:
   - 8 sudah ada di versi yang ter-commit (`profile.tsx` refs, `lesson-player.tsx`, `use-app-state.ts`, `use-demo-mode.ts`, `bottom-nav.tsx` `any`);
   - 4 baru, semuanya `react-hooks/set-state-in-effect` di hook yang memuat data localStorage (`use-activity.tsx`, `use-job-goal.ts` ×2, `use-access.ts`). Polanya sama persis dengan `use-learner-prefs.ts` yang sudah ada (3 error serupa).
 - 3 error baru lain sudah diperbaiki: ref yang diubah saat render di `lesson-player.tsx` dan `prefer-const`.
+- **Putaran navigasi Kembali (26 Des 2026):** 15 file yang berubah atau baru di-lint dengan setup yang sama. 0 temuan baru. Yang tersisa 1 error dan 1 warning lama di `quest.tsx` (`React.FC<any>`, dependency `capstone?.taskId`), sama dengan versi ter-commit.
 
 ### 29. Build
 
-**[Terverifikasi]** `next build` (Node 20.20.2, 26 Des 2026) sukses: compile, TypeScript, dan 6 halaman statis.
+**[Terverifikasi]** `next build` (Node 20.20.2, 26 Des 2026, diulang setelah navigasi Kembali) sukses: compile, TypeScript, dan 6 halaman statis.
 
 | Route | Jenis |
 |---|---|
@@ -463,10 +546,12 @@ Pada level kode, layout kini satu pohon responsif: bingkai ponsel 390×844 di la
 
 ### 31. Bug yang diketahui
 
-- Belum ada bug yang terkonfirmasi, karena tes browser belum dijalankan untuk putaran ini. Risiko yang perlu dicek di preview:
+- **Diperbaiki (dilaporkan tim, 26 Des 2026):** setelah memilih skill atau jalur, misalnya Data Analyst, tidak ada jalan kembali ke layar sebelumnya. Lihat 14c.
+- Belum ada bug lain yang terkonfirmasi, karena tes browser belum dijalankan untuk putaran ini. Risiko yang perlu dicek di preview:
   - transisi onboarding ke Feed;
   - posisi overlay di bingkai desktop;
-  - tinggi Feed di mobile Safari.
+  - tinggi Feed di mobile Safari;
+  - gestur Back di Android dan iOS (lihat 14c).
 - `npm run lint` tidak bisa jalan karena ESLint belum ada di `devDependencies`.
 
 ### 32. Batasan
@@ -517,6 +602,16 @@ Pada level kode, layout kini satu pohon responsif: bingkai ponsel 390×844 di la
 **Baru, tes:** `tests/job-mapping.test.ts`, `tests/feed-builder.test.ts`, `tests/jobs.test.ts`, `tests/business.test.ts`, `tests/screens.test.ts`
 
 **Baru, dokumen:** `docs/TRANSFORMATION-REPORT.md`, `docs/BUSINESS-METRICS.md`, `docs/UNIT-ECONOMICS.md`, `docs/ADMIN-OPERATIONS.md`
+
+**Putaran navigasi Kembali dan perapian UI (26 Des 2026):**
+
+- Baru: `lib/back-stack.ts`, `hooks/use-back-layer.ts`, `tests/back-stack.test.ts`, `tests/screens-nav.test.tsx`
+- Diubah:
+  - `app/(app)/page.tsx`
+  - `components/screens/feed.tsx`, `onboarding.tsx`, `profile.tsx`, `progress.tsx`, `quest.tsx`, `skill-search.tsx`
+  - `lib/skill-discovery.ts`
+  - `tests/screens.test.ts`, `tests/skill-discovery.test.ts`, `tests/setup/ts-loader.mjs`
+  - `docs/TRANSFORMATION-REPORT.md`
 
 **Tidak di-commit:** `.env.local`, `.claude/`, `tsconfig.tsbuildinfo`, `concierge/private/`
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect, useCallback, useMemo, type ReactNode } from "react"
-import { Bookmark, Share2, SkipForward, Brain, Target, ChevronRight, Search, Sparkles } from "lucide-react"
+import { ArrowLeft, Bookmark, Share2, SkipForward, Brain, Target, ChevronRight, Search, Sparkles } from "lucide-react"
 import { getCareerContent, getLevel, type FeedItem } from "@/lib/content"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
 import { useActivity } from "@/hooks/use-activity"
@@ -54,8 +54,8 @@ interface FeedScreenProps {
   cohortId?: string | null
   /** A skill pack from the search screen; without one the Feed follows the career track. */
   pack?: SkillPack | null
-  /** Opens the skill search screen. */
-  onSearch: () => void
+  /** Back to the search home (header Back, "Cari skill lain"). */
+  onBack: () => void
 }
 
 type Video = FeedVideoData & ParsedVideo
@@ -176,7 +176,7 @@ export default function FeedScreen({
   onEditTarget,
   cohortId = null,
   pack = null,
-  onSearch,
+  onBack,
 }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   /** Feed-wide sound preference for videos; null until the person chooses. */
@@ -340,51 +340,8 @@ export default function FeedScreen({
     container.scrollTo({ top: index * container.clientHeight, behavior: "smooth" })
   }, [])
 
-  const searchButton = (
-    <button
-      onClick={onSearch}
-      aria-label="Cari skill lain"
-      className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-      style={{ background: "#1C1C1C", border: "1px solid #2E2E2E", color: "#FAFAFA" }}
-    >
-      <Search className="w-4 h-4" aria-hidden />
-    </button>
-  )
+  const header = <FeedHeader pack={pack} targetTitle={target.goal.title} reserveTop={reserveTop} onBack={onBack} onEditTarget={onEditTarget} />
 
-  const header = (
-    <div className={`shrink-0 flex items-center gap-2 px-4 ${reserveTop ? "pt-12" : "pt-2"} pb-2`} style={{ background: "#0A0A0A", borderBottom: "0.5px solid #1F1F1F" }}>
-      {pack ? (
-        <>
-          {searchButton}
-          <span className="min-w-0 truncate" style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>
-            {pack.title}
-          </span>
-          <span className="ml-auto">
-            <SourceBadge source={pack.source} />
-          </span>
-        </>
-      ) : (
-        <>
-          <span style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>Untukmu</span>
-          <span className="ml-auto flex items-center gap-2 min-w-0">
-            {searchButton}
-            <button
-              onClick={onEditTarget}
-              className="min-w-0 flex items-center gap-1.5 h-9 px-3 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-              style={{ background: "#1C1C1C", border: "1px solid #2E2E2E" }}
-              aria-label={`Target pekerjaan: ${target.goal.title}. Ubah target`}
-            >
-              <Target className="w-4 h-4 shrink-0" color="#FF4D1C" aria-hidden />
-              <span className="truncate" style={{ fontFamily: font, fontSize: "13px", fontWeight: 700, color: "#FAFAFA", maxWidth: "150px" }}>
-                {target.goal.title}
-              </span>
-              <ChevronRight className="w-4 h-4 shrink-0" color="#888888" aria-hidden />
-            </button>
-          </span>
-        </>
-      )}
-    </div>
-  )
 
   if (entries.length === 0) {
     return (
@@ -398,7 +355,7 @@ export default function FeedScreen({
             {pack ? "Coba cari skill lain." : "Coba ganti target pekerjaan ke posisi yang lebih dekat."}
           </p>
           <button
-            onClick={pack ? onSearch : onEditTarget}
+            onClick={pack ? onBack : onEditTarget}
             className="h-11 px-5 rounded-xl"
             style={{ background: "#FF4D1C", color: "#FFFFFF", fontFamily: font, fontWeight: 700 }}
           >
@@ -568,7 +525,7 @@ export default function FeedScreen({
           } else if (entry.kind === "intro") {
             body = <PackIntroCard entry={entry} onNext={onNext} />
           } else if (entry.kind === "search-more") {
-            body = <SearchMoreCard onSearch={onSearch} />
+            body = <SearchMoreCard onSearch={onBack} />
           } else if (entry.kind === "job") {
             body = (
               <JobFeedCard
@@ -772,6 +729,61 @@ function PackIntroCard({ entry, onNext }: { entry: Extract<Entry, { kind: "intro
 }
 
 /** Last card of a skill pack. */
+/**
+ * Back sits top-left on every Feed, like every other full screen (NN/g: an
+ * exit that is easy to find); the phone's Back gesture does the same
+ * (page.tsx). A skill Feed shows its title and source, the career-track Feed
+ * its target job (tap to change it).
+ */
+export function FeedHeader({
+  pack,
+  targetTitle,
+  reserveTop = false,
+  onBack,
+  onEditTarget,
+}: {
+  pack?: Pick<SkillPack, "title" | "source"> | null
+  targetTitle: string
+  reserveTop?: boolean
+  onBack: () => void
+  onEditTarget: () => void
+}) {
+  return (
+    <div className={`shrink-0 flex items-center gap-2 pl-2 pr-4 ${reserveTop ? "pt-12" : "pt-2"} pb-2`} style={{ background: "#0A0A0A", borderBottom: "0.5px solid #1F1F1F" }}>
+      <button
+        onClick={onBack}
+        aria-label="Kembali"
+        className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+      >
+        <ArrowLeft className="w-5 h-5" color="#FAFAFA" aria-hidden />
+      </button>
+      {pack ? (
+        <>
+          <span className="min-w-0 truncate" style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>
+            {pack.title}
+          </span>
+          <span className="ml-auto">
+            <SourceBadge source={pack.source} />
+          </span>
+        </>
+      ) : (
+        <button
+          onClick={onEditTarget}
+          className="min-w-0 flex items-center gap-1.5 h-9 px-3 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+          style={{ background: "#1C1C1C", border: "1px solid #2E2E2E" }}
+          aria-label={`Target pekerjaan: ${targetTitle}. Ubah target`}
+        >
+          <Target className="w-4 h-4 shrink-0" color="#FF4D1C" aria-hidden />
+          <span className="truncate" style={{ fontFamily: font, fontSize: "14px", fontWeight: 700, color: "#FAFAFA" }}>
+            {targetTitle}
+          </span>
+          <ChevronRight className="w-4 h-4 shrink-0" color="#888888" aria-hidden />
+        </button>
+      )}
+    </div>
+  )
+}
+
 function SearchMoreCard({ onSearch }: { onSearch: () => void }) {
   return (
     <div className="h-full flex flex-col items-center justify-center px-8 text-center" style={{ background: "#0A0A0A" }}>

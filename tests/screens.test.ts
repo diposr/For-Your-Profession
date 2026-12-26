@@ -48,68 +48,93 @@ describe("Skill map (server render)", () => {
   })
 })
 
-describe("Skill search screen (server render)", () => {
+describe("Skill search home (server render)", () => {
   const render = (props: Partial<Parameters<typeof SkillSearchScreen>[0]> = {}) =>
     renderToStaticMarkup(createElement(SkillSearchScreen, { onSubmit: () => {}, ...props }))
+  const count = (html: string, re: RegExp) => (html.match(re) ?? []).length
 
-  test("greets, asks what skill to learn, and shows a search box with a level filter", () => {
+  test("greets, asks one question, and shows one search box; the level option is folded away", () => {
     const html = render({ displayName: "Budi Santoso", now: new Date("2026-12-26T00:00:00Z") })
     assert.match(html, /Selamat pagi, Budi/)
     assert.match(html, /Mau belajar skill apa hari ini\?/)
-    assert.match(html, /role="search"/)
+    assert.equal(count(html, /role="search"/g), 1)
     assert.match(html, /type="search"/)
     assert.match(html, /maxLength="60"/)
-    assert.match(html, /aria-label="Filter level"/)
+    assert.match(html, /Atur level \(opsional\)/)
     assert.match(html, /aria-expanded="false"/)
-    assert.match(html, /disusun AI \(Claude\) dan bisa saja keliru/)
+    assert.doesNotMatch(html, /Masih nol/, "level choices stay hidden until asked for")
+    assert.match(render({ initialLevel: "dikit" }), /Level: Pernah coba dikit/)
   })
 
-  test("lists trending skills with a sources toggle", () => {
+  test("six trending skills as quiet chips, with the sources one tap away", () => {
     const html = render()
     assert.match(html, /Lagi tren/)
-    assert.match(html, /Prompt AI/)
-    assert.match(html, /Keamanan Siber/)
-    assert.match(html, /Public Speaking/)
-    assert.match(html, />.*Sumber</)
+    for (const label of ["Prompt AI", "Analisis Data", "Keamanan Siber", "Public Speaking", "Otomasi Kerja", "Social Branding"]) assert.match(html, new RegExp(label))
+    assert.match(html, /Sumber<\/button>/)
+    assert.doesNotMatch(html, /weforum\.org/, "sources stay folded")
+    assert.doesNotMatch(html, /disusun AI/, "the AI note moved to the loading screen and the feed's first card")
   })
 
-  test("recommends one starter per track, or the learner's own track", () => {
-    const starters = render()
-    assert.match(starters, /Mulai dari sini/)
-    assert.match(starters, /Figma Dasar/)
-    assert.match(starters, /Product Roadmap/)
-    const mine = render({ recommendTrack: "data-analyst" })
-    assert.match(mine, /Rekomendasi untukmu/)
-    assert.match(mine, /SQL Dasar/)
-    assert.match(mine, /Jalur Data Analyst/)
-    assert.doesNotMatch(mine, /Figma Dasar/)
-  })
-
-  test("signed-out visitors can sign in and are told the feed needs a free account", () => {
-    const html = render({ signedOut: true, onSignIn: () => {} })
-    assert.match(html, /setelah kamu masuk\. Gratis\./)
-    assert.match(html, />Masuk</)
-  })
-
-  test("demo mode shows only trending skills with FYP content and says it uses no AI", () => {
-    const html = render({ curatedOnly: true })
-    assert.doesNotMatch(html, /Public Speaking/)
-    assert.doesNotMatch(html, /Prompt AI/)
-    assert.match(html, /tanpa AI/)
-  })
-
-  test("recent packs and the track Feed are listed", () => {
-    const html = render({ recent: [{ id: "abcd1234", title: "Excel untuk Pemula", source: "ai" }], trackFeed: { label: "Data Analyst", onOpen: () => {} } })
-    assert.match(html, /Excel untuk Pemula/)
+  test("feeds to resume come first, three at a time, removable only after Kelola", () => {
+    const html = render({
+      continueItems: [
+        { id: "track", title: "Feed jalur Data Analyst", source: "track" },
+        { id: "a1", title: "Excel untuk Pemula", source: "ai" },
+        { id: "c1", title: "SQL Dasar", source: "curated" },
+        { id: "a2", title: "Copywriting Iklan", source: "ai" },
+      ],
+      onOpenFeed: () => {},
+      onRemoveFeed: () => {},
+    })
+    assert.match(html, /Lanjutkan/)
+    assert.ok(html.indexOf("Lanjutkan") < html.indexOf("Lagi tren"))
     assert.match(html, /Feed jalur Data Analyst/)
-    assert.match(html, />AI</)
+    assert.match(html, /Excel untuk Pemula/)
+    assert.match(html, /Materi kurasi FYP/)
+    assert.doesNotMatch(html, /Copywriting Iklan/)
+    assert.match(html, /Lihat semua \(4\)/)
+    assert.match(html, /Kelola/)
+    assert.doesNotMatch(html, /Hapus feed/)
   })
 
-  test("while generating, shows progress and a cancel button instead of the form", () => {
+  test("no feeds yet: no Lanjutkan section", () => {
+    assert.doesNotMatch(render(), /Lanjutkan/)
+  })
+
+  test("signed-out visitors get a sign-in button and are told the feed needs a free account", () => {
+    const html = render({ signedOut: true, onSignIn: () => {} })
+    assert.match(html, />Masuk</)
+    assert.match(html, /Masuk dulu supaya feed-nya bisa dibuat/)
+  })
+
+  test("demo mode offers only skills with FYP content and says it uses no AI", () => {
+    const html = render({ curatedOnly: true })
+    assert.match(html, /Coba skill ini/)
+    assert.doesNotMatch(html, /Lagi tren/)
+    assert.doesNotMatch(html, /Prompt AI/)
+    assert.match(html, /Analisis Data/)
+    assert.match(html, /Excel untuk Pemula/)
+    assert.match(html, /tanpa AI/)
+    assert.doesNotMatch(html, /Sumber/)
+  })
+
+  test("when AI can't help, the message comes with skills whose content is already there", () => {
+    const html = render({ error: "AI belum aktif di server ini.", recommendTrack: "data-analyst" })
+    assert.match(html, /role="alert"/)
+    assert.match(html, /AI belum aktif di server ini\./)
+    assert.match(html, /SQL Dasar/)
+    assert.match(html, /Pivot Table Excel/)
+    const starters = render({ error: "AI sedang sibuk." })
+    assert.match(starters, /Excel untuk Pemula/)
+    assert.match(starters, /Figma Dasar/)
+  })
+
+  test("while generating: progress, a cancel button and the AI note, instead of the form", () => {
     const html = render({ loadingQuery: "Figma", onCancel: () => {} })
     assert.match(html, /MENYIAPKAN FEED/)
     assert.match(html, /Figma/)
     assert.match(html, /Batal/)
+    assert.match(html, /disusun AI \(Claude\) dan bisa saja keliru/)
     assert.doesNotMatch(html, /role="search"/)
   })
 })
