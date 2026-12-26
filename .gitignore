@@ -16,3 +16,9 @@ node_modules/
 .next/
 .DS_Store
 .vercel
+
+# Concierge answer key & data generator (repo is public: never commit)
+concierge/private/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
