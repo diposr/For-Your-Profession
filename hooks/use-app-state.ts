@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 
-type Tab = "feed" | "quest" | "profile"
+import { migrateTab, type Tab } from "@/lib/tabs"
 
 interface AppState {
   activeTab: Tab
@@ -18,7 +18,6 @@ const DEFAULT_STATE: AppState = {
   selectedCareer: null,
 }
 
-const VALID_TABS: readonly Tab[] = ["feed", "quest", "profile"] as const
 
 /**
  * Runtime guard: validates the shape of parsed localStorage before adopting it.
@@ -30,8 +29,7 @@ function isValidAppState(s: unknown): s is AppState {
   if (!s || typeof s !== "object") return false
   const obj = s as Record<string, unknown>
   return (
-    typeof obj.activeTab === "string" &&
-    VALID_TABS.includes(obj.activeTab as Tab) &&
+    migrateTab(obj.activeTab) !== null &&
     typeof obj.hasOnboarded === "boolean" &&
     (obj.selectedCareer === null || typeof obj.selectedCareer === "string")
   )
@@ -52,7 +50,7 @@ export function useAppState() {
       if (storedState) {
         const parsedState: unknown = JSON.parse(storedState)
         if (isValidAppState(parsedState)) {
-          setState(parsedState)
+          setState({ ...parsedState, activeTab: migrateTab(parsedState.activeTab)! })
         } else {
           console.warn(
             "[FYP] Stored app state failed validation, using defaults:",

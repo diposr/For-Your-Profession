@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { parseGoal, parseLevel, type LearnerPrefs } from "@/lib/learner"
-
-type Tab = "feed" | "quest" | "profile"
+import type { Tab } from "@/lib/tabs"
 
 interface DemoState {
   isDemo: boolean
@@ -37,22 +36,23 @@ export function demoPrefsFromParams(params: URLSearchParams): LearnerPrefs {
   }
 }
 
-// Tab durations in seconds (must match the spec: Feed 8s, Quest 6s, Profile loops back)
+// Tab durations in seconds: Feed 10s, Progres 7s, Tersimpan 5s, Profile 5s, then back to Feed.
 const TAB_DURATIONS: Record<Tab, number> = {
-  feed: 8,
-  quest: 6,
-  profile: 6,
+  feed: 10,
+  progress: 7,
+  saved: 5,
+  profile: 5,
 }
 
 // Order in which demo mode cycles through tabs
-const DEMO_SEQUENCE: Tab[] = ["feed", "quest", "profile"]
+const DEMO_SEQUENCE: Tab[] = ["feed", "progress", "saved", "profile"]
 
 /**
  * Custom hook that powers ?demo=1 auto-demo mode for hackathon judges.
  *
  * - Reads `?demo=1` from the URL on mount
  * - Pre-selects "Data Analyst" as the career track (override with ?track=)
- * - Auto-cycles Feed → Quest → Profile → Feed with a 100ms-tick timer
+ * - Auto-cycles Feed → Progres → Tersimpan → Profile → Feed with a 100ms-tick timer
  * - Returns a `timeRemaining` / `totalDuration` pair to drive a progress bar
  *
  * Critically, demo mode does NOT touch the real `useAppState` hook or

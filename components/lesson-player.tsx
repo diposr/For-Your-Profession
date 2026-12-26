@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Play, RotateCcw, ChevronDown, Check } from "lucide-react"
 import type { Lesson, LessonSlide, LessonTable } from "@/lib/lessons"
 import { slideMs } from "@/lib/lessons"
@@ -16,6 +16,10 @@ interface LessonPlayerProps {
   active: boolean
   /** Scroll to the next feed card after finishing. */
   onNext?: () => void
+  /** Called once each time the last slide is passed (the summary screen shows). */
+  onFinish?: () => void
+  /** Called once each time the card starts playing. */
+  onStart?: () => void
   /** Leave room at the top for the ?demo=1 overlay pill. */
   reserveTop?: boolean
   /** Buttons at the right of the header (bookmark, share). */
@@ -28,7 +32,7 @@ interface LessonPlayerProps {
  * scrolling away resets it. Arrow keys step slides on desktop. Quizzes live on
  * their own Feed cards; a summary screen follows the last slide.
  */
-export default function LessonPlayer({ lesson, title, skillTag, active, onNext, reserveTop = false, actions }: LessonPlayerProps) {
+export default function LessonPlayer({ lesson, title, skillTag, active, onNext, onFinish, onStart, reserveTop = false, actions }: LessonPlayerProps) {
   const slides = lesson.slides
   const [index, setIndex] = useState(0) // slides.length = finished screen
   const [progress, setProgress] = useState(0) // 0..1 within the current slide
@@ -53,6 +57,20 @@ export default function LessonPlayer({ lesson, title, skillTag, active, onNext, 
       setPaused(false)
     }
   }, [active])
+
+  // Report start / finish to the Feed (progress + analytics), once per viewing.
+  const onFinishRef = useRef(onFinish)
+  const onStartRef = useRef(onStart)
+  useEffect(() => {
+    onFinishRef.current = onFinish
+    onStartRef.current = onStart
+  })
+  useEffect(() => {
+    if (active) onStartRef.current?.()
+  }, [active])
+  useEffect(() => {
+    if (active && finished) onFinishRef.current?.()
+  }, [active, finished])
 
   // Auto-advance timer (only on the visible card, not while paused or finished)
   useEffect(() => {

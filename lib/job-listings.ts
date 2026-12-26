@@ -1,0 +1,237 @@
+/**
+ * Job listings shown in the Feed.
+ *
+ * ⚠️ Every listing below is a SAMPLE written by FYP to demonstrate the job
+ * discovery flow. The companies, roles and dates are fictional; there are
+ * no salaries, logos, source links or apply links, and the UI labels each
+ * card "CONTOH". The schema in lib/jobs.ts rejects a sample that has any of
+ * those links.
+ *
+ * Real listings must come from a source FYP is allowed to use (an employer
+ * or campus partner sharing their own vacancy, or manual curation from a
+ * public post with its original link), with `source.kind` set accordingly,
+ * the official `applyUrl`, and `lastCheckedAt` updated when re-checked.
+ * Never scrape job sites (LinkedIn, JobStreet, Glints, …).
+ */
+import { parseListings, type JobListing } from "@/lib/jobs"
+
+const SAMPLE_SOURCE = { kind: "sample", name: "Contoh dari FYP", url: null } as const
+
+const RAW_LISTINGS: unknown[] = [
+  {
+    id: "sample-da-ecommerce",
+    title: "Junior Data Analyst",
+    company: { name: "Contoh: Startup E-commerce", logoUrl: null },
+    location: { label: "Jakarta Selatan", region: "jabodetabek", workMode: "hybrid" },
+    employmentType: "full-time",
+    salary: null,
+    experience: { minYears: 0, label: "0–1 tahun" },
+    education: "S1 semua jurusan",
+    skills: ["sql", "excel-sheets", "data-visualization", "data-interpretation", "insight-presentation"],
+    skillsText: ["SQL", "Excel / Google Sheets", "Visualisasi data", "Menyajikan temuan ke tim"],
+    roleIds: ["data-analyst"],
+    publishedAt: "2026-12-18",
+    deadline: "2027-01-31",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-da-intern-logistik",
+    title: "Data Analyst Intern",
+    company: { name: "Contoh: Perusahaan Logistik", logoUrl: null },
+    location: { label: "Surabaya", region: "surabaya", workMode: "onsite" },
+    employmentType: "internship",
+    salary: null,
+    experience: { minYears: 0, label: "Mahasiswa tingkat akhir / fresh graduate" },
+    education: "Mahasiswa S1 Statistika, Matematika, Teknik Industri, atau sejenis",
+    skills: ["excel-sheets", "data-cleaning", "data-visualization", "analytical-thinking"],
+    skillsText: ["Excel (pivot, lookup)", "Merapikan data operasional", "Membuat grafik mingguan"],
+    roleIds: ["data-analyst"],
+    publishedAt: "2026-12-22",
+    deadline: "2027-02-15",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-da-bank-digital",
+    title: "Business Intelligence Analyst",
+    company: { name: "Contoh: Bank Digital", logoUrl: null },
+    location: { label: "Remote (Indonesia)", region: "other", workMode: "remote" },
+    employmentType: "full-time",
+    salary: null,
+    experience: { minYears: 1, label: "1–2 tahun" },
+    education: "S1 semua jurusan",
+    skills: ["sql", "bi-tools", "data-visualization", "business-understanding", "data-storytelling"],
+    skillsText: ["SQL", "Power BI atau Tableau", "Dashboard KPI", "Memahami metrik bisnis"],
+    roleIds: ["data-analyst", "business-analyst"],
+    publishedAt: "2026-12-10",
+    deadline: "2027-01-20",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: true,
+  },
+  {
+    id: "sample-ba-edtech",
+    title: "Junior Business Analyst",
+    company: { name: "Contoh: Startup Edukasi", logoUrl: null },
+    location: { label: "Bandung", region: "bandung", workMode: "hybrid" },
+    employmentType: "contract",
+    salary: null,
+    experience: { minYears: 0, label: "0–1 tahun" },
+    education: "S1 semua jurusan",
+    skills: ["business-understanding", "problem-solving", "excel-sheets", "business-recommendations", "insight-presentation"],
+    skillsText: ["Memetakan proses bisnis", "Excel", "Menyusun rekomendasi", "Presentasi ke stakeholder"],
+    roleIds: ["business-analyst", "data-analyst"],
+    publishedAt: "2026-11-02",
+    deadline: null,
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-da-retail-closed",
+    title: "Data Analyst (Retail)",
+    company: { name: "Contoh: Jaringan Ritel", logoUrl: null },
+    location: { label: "Tangerang", region: "jabodetabek", workMode: "onsite" },
+    employmentType: "full-time",
+    salary: null,
+    experience: { minYears: 2, label: "2–3 tahun" },
+    education: "S1 semua jurusan",
+    skills: ["sql", "excel-sheets", "data-interpretation", "business-recommendations"],
+    skillsText: ["SQL", "Excel", "Analisis penjualan toko"],
+    roleIds: ["data-analyst"],
+    publishedAt: "2026-11-20",
+    deadline: "2026-12-20",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-ux-agency",
+    title: "Junior UI/UX Designer",
+    company: { name: "Contoh: Agensi Digital", logoUrl: null },
+    location: { label: "Yogyakarta", region: "yogyakarta", workMode: "hybrid" },
+    employmentType: "full-time",
+    salary: null,
+    experience: { minYears: 0, label: "0–1 tahun" },
+    education: "Semua jurusan, dengan portofolio",
+    skills: ["figma", "visual-design", "prototyping", "usability"],
+    skillsText: ["Figma", "Wireframe & prototype", "Prinsip usability"],
+    roleIds: ["ui-ux-designer"],
+    publishedAt: "2026-12-15",
+    deadline: "2027-01-31",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-ux-intern-fintech",
+    title: "Product Design Intern",
+    company: { name: "Contoh: Startup Fintech", logoUrl: null },
+    location: { label: "Remote (Indonesia)", region: "other", workMode: "remote" },
+    employmentType: "internship",
+    salary: null,
+    experience: { minYears: 0, label: "Mahasiswa / fresh graduate" },
+    education: null,
+    skills: ["figma", "ux-research", "ux-writing"],
+    skillsText: ["Figma", "Riset pengguna sederhana", "Microcopy"],
+    roleIds: ["ui-ux-designer"],
+    publishedAt: "2026-12-20",
+    deadline: "2027-02-10",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-dm-fnb",
+    title: "Social Media Specialist",
+    company: { name: "Contoh: Brand Makanan Lokal", logoUrl: null },
+    location: { label: "Jakarta Barat", region: "jabodetabek", workMode: "onsite" },
+    employmentType: "full-time",
+    salary: null,
+    experience: { minYears: 0, label: "0–1 tahun" },
+    education: "D3/S1 semua jurusan",
+    skills: ["social-media", "content-strategy", "copywriting", "marketing-analytics"],
+    skillsText: ["Konten TikTok & Instagram", "Kalender konten", "Copywriting", "Membaca insight akun"],
+    roleIds: ["digital-marketing"],
+    publishedAt: "2026-12-19",
+    deadline: "2027-01-25",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-dm-intern-ads",
+    title: "Performance Marketing Intern",
+    company: { name: "Contoh: Marketplace", logoUrl: null },
+    location: { label: "Remote (Indonesia)", region: "other", workMode: "remote" },
+    employmentType: "internship",
+    salary: null,
+    experience: { minYears: 0, label: "Mahasiswa tingkat akhir" },
+    education: null,
+    skills: ["paid-ads", "marketing-analytics", "audience"],
+    skillsText: ["Meta Ads / Google Ads dasar", "GA4", "Segmentasi audiens"],
+    roleIds: ["digital-marketing"],
+    publishedAt: "2026-12-12",
+    deadline: "2027-01-30",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+  {
+    id: "sample-pm-apm",
+    title: "Associate Product Manager",
+    company: { name: "Contoh: Aplikasi Kesehatan", logoUrl: null },
+    location: { label: "Jakarta Pusat", region: "jabodetabek", workMode: "hybrid" },
+    employmentType: "full-time",
+    salary: null,
+    experience: { minYears: 0, label: "0–2 tahun" },
+    education: "S1 semua jurusan",
+    skills: ["prd", "prioritization", "discovery", "stakeholder-communication", "product-metrics"],
+    skillsText: ["Menulis PRD", "Prioritisasi backlog", "Riset pengguna", "Koordinasi tim"],
+    roleIds: ["product-manager"],
+    publishedAt: "2026-12-16",
+    deadline: "2027-02-01",
+    lastCheckedAt: null,
+    source: SAMPLE_SOURCE,
+    applyUrl: null,
+    status: "open",
+    sponsored: false,
+  },
+]
+
+const parsed = parseListings(RAW_LISTINGS)
+
+if (parsed.rejected.length && process.env.NODE_ENV !== "production") {
+  console.warn("[FYP] Job listings rejected by the schema:", parsed.rejected)
+}
+
+/** Validated listings (samples only, for now). */
+export const JOB_LISTINGS: readonly JobListing[] = parsed.listings
+
+export function getJobListing(id: string): JobListing | null {
+  return JOB_LISTINGS.find((j) => j.id === id) ?? null
+}
+
+/** Exposed for tests: the raw input, so schema rejections can be checked. */
+export const RAW_JOB_LISTINGS: readonly unknown[] = RAW_LISTINGS

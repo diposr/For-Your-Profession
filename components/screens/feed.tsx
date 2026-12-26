@@ -1,26 +1,32 @@
 "use client"
 
 import { useState, useRef, useEffect, useCallback, useMemo, type ReactNode } from "react"
-import { Bookmark, Share2, SkipForward, Brain } from "lucide-react"
-import { getCareerContent, getLevel, FeedItem } from "@/lib/content"
+import { Bookmark, Share2, SkipForward, Brain, Target, ChevronRight } from "lucide-react"
+import { getCareerContent, getLevel, type FeedItem } from "@/lib/content"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
+import { useActivity } from "@/hooks/use-activity"
+import { useTarget } from "@/hooks/use-target"
 import { getLesson, getQuiz, QUIZ_XP, type QuizSlide } from "@/lib/lessons"
 import LessonPlayer from "@/components/lesson-player"
 import QuizOptions from "@/components/quiz-options"
 import FeedVideo from "@/components/feed-video"
+import { ChallengeCard, CategoryChip, JobFeedCard, JobSearchCard, TipCard } from "@/components/feed-cards"
 import { getVideos, type FeedVideo as FeedVideoData, type ParsedVideo } from "@/lib/videos"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
 import type { LearnerLevel } from "@/lib/learner"
-import { personalizeFeed } from "@/lib/feed-order"
+import { interleaveFeed, rankLearning } from "@/lib/feed-builder"
+import { getTip, tipsForTrack, type CareerTip } from "@/lib/career-tips"
+import { challengesForTrack, getChallenge, type WorkChallenge } from "@/lib/challenge"
+import { CATEGORY_LABELS } from "@/lib/catalog"
+import type { RankedJob } from "@/lib/jobs"
+import { track } from "@/lib/analytics-client"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
 interface FeedScreenProps {
-  careerTrack: string
-  isFullscreen?: boolean
   /** Leave room at the top for the ?demo=1 overlay pill. */
   reserveTop?: boolean
-  /** Card to jump to on open (from a Quest task), e.g. "da-1" or "quiz-da-1". */
+  /** Card to jump to on open (from a Quest task or a saved item), e.g. "da-1" or "quiz-da-1". */
   focusKey?: string | null
   onFocusHandled?: () => void
   /** From onboarding: the Feed starts at this level. */
@@ -30,6 +36,12 @@ interface FeedScreenProps {
    * the parent clears it after a few seconds on the Feed.
    */
   levelNotice?: string | null
+  onOpenJob: (jobId: string) => void
+  onOpenJobs: () => void
+  onOpenChallenge: (challengeId: string) => void
+  onEditTarget: () => void
+  /** Campus cohort the learner belongs to (for the cohort_activated milestone). */
+  cohortId?: string | null
 }
 
 const careerLabels: Record<string, string> = {
@@ -41,43 +53,167 @@ const careerLabels: Record<string, string> = {
 
 type Video = FeedVideoData & ParsedVideo
 
-/** A Feed card: a creator video, an FYP lesson, or a quiz answered inline. */
+/** A Feed card: learning (video, lesson, quiz) or an extra (job, job search, tip, challenge). */
 type Entry =
   | { kind: "video"; key: string; title: string; video: Video }
   | { kind: "materi"; key: string; title: string; item: FeedItem }
   | { kind: "quiz"; key: string; title: string; item: FeedItem; quiz: QuizSlide }
+  | { kind: "job"; key: string; title: string; ranked: RankedJob }
+  | { kind: "job-search"; key: string; title: string }
+  | { kind: "tip"; key: string; title: string; tip: CareerTip }
+  | { kind: "challenge"; key: string; title: string; challenge: WorkChallenge }
 
 /**
- * One mixed feed, no filters, ordered for the learner's level. Layout rules
- * (quiz n after lessons n and n+1, videos spread evenly) live in
- * lib/feed-order.ts. Without a level: M1 V1 M2 Q1 M3 V2 Q2 M4 Q3 …
+ * The job-first Feed. Learning cards are ordered for the level and the target
+ * job (lib/feed-builder.ts), with job cards, tips and one challenge mixed in.
  */
-function buildEntries(feed: FeedItem[], videos: Video[], level: LearnerLevel | null | undefined): Entry[] {
+function buildEntries({
+  feed,
+  videos,
+  level,
+  track: careerTrack,
+  prioritySkills,
+  completedLessons,
+  jobs,
+}: {
+  feed: FeedItem[]
+  videos: Video[]
+  level: LearnerLevel | null | undefined
+  track: string
+  prioritySkills: ReadonlySet<string>
+  completedLessons: ReadonlySet<string>
+  jobs: readonly RankedJob[]
+}): Entry[] {
   const lessons = feed.filter((item) => getLesson(item.id))
-  return personalizeFeed({ lessons, videos, level, hasQuiz: (item) => Boolean(getQuiz(item.id)) }).map((slot): Entry => {
-    if (slot.kind === "video") return { kind: "video", key: slot.key, title: slot.video.title, video: slot.video }
-    if (slot.kind === "lesson") return { kind: "materi", key: slot.key, title: slot.lesson.title, item: slot.lesson }
-    return { kind: "quiz", key: slot.key, title: slot.lesson.title, item: slot.lesson, quiz: getQuiz(slot.lesson.id)! }
+  const learning = rankLearning({ lessons, videos, level, hasQuiz: (item) => Boolean(getQuiz(item.id)), prioritySkills, completedLessons })
+  const byJob = new Map(jobs.map((j) => [j.job.id, j]))
+  const planned = interleaveFeed(learning, {
+    jobIds: jobs.map((j) => j.job.id),
+    tipIds: tipsForTrack(careerTrack).map((t) => t.id),
+    challengeId: challengesForTrack(careerTrack)[0]?.id ?? null,
+  })
+  return planned.map((slot): Entry => {
+    switch (slot.kind) {
+      case "video":
+        return { kind: "video", key: slot.key, title: slot.video.title, video: slot.video }
+      case "lesson":
+        return { kind: "materi", key: slot.key, title: slot.lesson.title, item: slot.lesson }
+      case "quiz":
+        return { kind: "quiz", key: slot.key, title: slot.lesson.title, item: slot.lesson, quiz: getQuiz(slot.lesson.id)! }
+      case "job": {
+        const ranked = byJob.get(slot.jobId)!
+        return { kind: "job", key: slot.key, title: ranked.job.title, ranked }
+      }
+      case "job-search":
+        return { kind: "job-search", key: slot.key, title: "Cari lowongan" }
+      case "tip": {
+        const tip = getTip(slot.tipId)!
+        return { kind: "tip", key: slot.key, title: tip.title, tip }
+      }
+      case "challenge": {
+        const challenge = getChallenge(slot.challengeId)!
+        return { kind: "challenge", key: slot.key, title: challenge.title, challenge }
+      }
+    }
   })
 }
 
-export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, onFocusHandled, learnerLevel, levelNotice }: FeedScreenProps) {
+export default function FeedScreen({
+  reserveTop = false,
+  focusKey,
+  onFocusHandled,
+  learnerLevel,
+  levelNotice,
+  onOpenJob,
+  onOpenJobs,
+  onOpenChallenge,
+  onEditTarget,
+  cohortId = null,
+}: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set())
   /** Feed-wide sound preference for videos; null until the person chooses. */
   const [soundOn, setSoundOn] = useState<boolean | null>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const target = useTarget()
+  const activity = useActivity()
+  const careerTrack = target.goal.track
+
+  // Ordering inputs are snapshotted when the Feed opens, so finishing a lesson
+  // or saving a job never reshuffles the cards under the learner's thumb.
+  const [completedSnapshot] = useState(() => new Set(activity.activity.completedLessons))
+  const [jobsSnapshot] = useState(() => target.jobs)
+  const prioritySkills = useMemo(() => new Set(target.goal.jdSkills), [target.goal.jdSkills])
 
   const content = getCareerContent(careerTrack)
   const entries = useMemo(
-    () => buildEntries(content.feed, getVideos(careerTrack), learnerLevel),
-    [content.feed, careerTrack, learnerLevel]
+    () =>
+      buildEntries({
+        feed: content.feed,
+        videos: getVideos(careerTrack),
+        level: learnerLevel,
+        track: careerTrack,
+        prioritySkills,
+        completedLessons: completedSnapshot,
+        jobs: jobsSnapshot,
+      }),
+    [content.feed, careerTrack, learnerLevel, prioritySkills, completedSnapshot, jobsSnapshot]
   )
   const { totalXP, isHydrated, quizAnswers, answerQuiz } = useQuestProgress()
   const { level } = getLevel(totalXP)
   const careerLabel = careerLabels[careerTrack] || "Career Track"
+
+  const flash = useCallback((message: string, ms = 2500) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+    setNotice(message)
+    noticeTimer.current = setTimeout(() => setNotice(null), ms)
+  }, [])
+
+  useEffect(() => () => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current)
+  }, [])
+
+  // ---- progress + analytics (each card counted once per Feed visit) --------
+  const seen = useRef(new Set<string>())
+  const once = (key: string) => {
+    if (seen.current.has(key)) return false
+    seen.current.add(key)
+    return true
+  }
+  const { reachMilestone } = activity
+  const roleId = target.goal.roleId
+  useEffect(() => {
+    if (entries.length && reachMilestone("feed_activated")) track("feed_activated", { role: roleId })
+  }, [entries.length, reachMilestone, roleId])
+
+  const current = entries[currentIndex]
+  const currentJob = current?.kind === "job" ? current.ranked.job : null
+  useEffect(() => {
+    if (!currentJob || seen.current.has(`view:${currentJob.id}`)) return
+    seen.current.add(`view:${currentJob.id}`)
+    track("job_card_viewed", { job_id: currentJob.id, job_source: currentJob.source.kind, sponsored: currentJob.sponsored, content_category: "jobs" })
+  }, [currentJob])
+
+  const lessonStarted = (id: string) => {
+    if (once(`start:${id}`)) track("lesson_started", { content_id: id, content_category: "learn" })
+  }
+  const lessonFinished = (id: string) => {
+    if (!activity.completeLesson(id)) return
+    track("lesson_completed", { content_id: id, content_category: "learn" })
+    if (activity.reachMilestone("first_lesson_completed")) track("first_lesson_completed", { content_id: id })
+    if (cohortId && activity.reachMilestone("cohort_activated")) track("cohort_activated", { cohort_id: cohortId })
+  }
+  const submitQuiz = (id: string, choice: number) => {
+    if (id in quizAnswers) return
+    answerQuiz(id, choice)
+    track("quiz_submitted", { content_id: id, content_category: "practice", result: getQuiz(id)?.answer === choice ? "correct" : "incorrect" })
+  }
+  const toggleJobSaved = (jobId: string) => {
+    const nowSaved = activity.toggleSaved("job", jobId)
+    if (nowSaved) track("job_saved", { job_id: jobId })
+    flash(nowSaved ? "Lowongan disimpan" : "Dihapus dari simpanan", 1600)
+  }
 
   // Hold the ?demo=1 auto-tour while the viewer is scrolling or tapping the
   // Feed (so it doesn't yank them away mid-video), resuming after 15 s idle.
@@ -92,16 +228,6 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
   useEffect(() => () => {
     if (idleTimer.current) clearTimeout(idleTimer.current)
     window.dispatchEvent(new CustomEvent(DEMO_PAUSE_EVENT, { detail: false }))
-  }, [])
-
-  const flash = useCallback((message: string, ms = 2500) => {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current)
-    setNotice(message)
-    noticeTimer.current = setTimeout(() => setNotice(null), ms)
-  }, [])
-
-  useEffect(() => () => {
-    if (noticeTimer.current) clearTimeout(noticeTimer.current)
   }, [])
 
   const handleShare = useCallback(async (title: string) => {
@@ -138,7 +264,7 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
     return () => container.removeEventListener("scroll", onScroll)
   }, [entries.length])
 
-  // Jump straight to the card a Quest task pointed at.
+  // Jump straight to the card a Quest task or saved item pointed at.
   useEffect(() => {
     if (!focusKey) return
     const index = entries.findIndex((e) => e.key === focusKey)
@@ -150,11 +276,13 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
         container.style.scrollBehavior = "smooth"
         setCurrentIndex(index)
         markEngaged()
+      } else if (index < 0) {
+        flash("Konten ini tidak ada di Feed target saat ini")
       }
       onFocusHandled?.()
     })
     return () => cancelAnimationFrame(frame)
-  }, [focusKey, entries, markEngaged, onFocusHandled])
+  }, [focusKey, entries, markEngaged, onFocusHandled, flash])
 
   const scrollToIndex = useCallback((index: number) => {
     const container = scrollContainerRef.current
@@ -162,31 +290,51 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
     container.scrollTo({ top: index * container.clientHeight, behavior: "smooth" })
   }, [])
 
-  const handleBookmark = useCallback((key: string) => {
-    setBookmarkedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }, [])
+  const header = (
+    <div className={`shrink-0 flex items-center gap-2 px-4 ${reserveTop ? "pt-12" : "pt-2"} pb-2`} style={{ background: "#0A0A0A", borderBottom: "0.5px solid #1F1F1F" }}>
+      <span style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>Untukmu</span>
+      <button
+        onClick={onEditTarget}
+        className="ml-auto min-w-0 flex items-center gap-1.5 h-9 px-3 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+        style={{ background: "#1C1C1C", border: "1px solid #2E2E2E" }}
+        aria-label={`Target pekerjaan: ${target.goal.title}. Ubah target`}
+      >
+        <Target className="w-4 h-4 shrink-0" color="#FF4D1C" aria-hidden />
+        <span className="truncate" style={{ fontFamily: font, fontSize: "13px", fontWeight: 700, color: "#FAFAFA", maxWidth: "190px" }}>
+          {target.goal.title}
+        </span>
+        <ChevronRight className="w-4 h-4 shrink-0" color="#888888" aria-hidden />
+      </button>
+    </div>
+  )
 
   if (entries.length === 0) {
     return (
-      <div className="mx-auto overflow-hidden flex items-center justify-center" style={{ height: "100%", background: "#0A0A0A" }}>
-        <p style={{ color: "#888888" }}>Belum ada konten</p>
+      <div className="h-full flex flex-col" style={{ background: "#0A0A0A" }}>
+        {header}
+        <div className="flex-1 flex flex-col items-center justify-center px-8 text-center gap-3">
+          <p style={{ fontFamily: font, fontSize: "16px", fontWeight: 700, color: "#FAFAFA" }}>Belum ada konten untuk target ini</p>
+          <p style={{ fontFamily: font, fontSize: "14px", lineHeight: 1.5, color: "#999999" }}>Coba ganti target pekerjaan ke posisi yang lebih dekat.</p>
+          <button onClick={onEditTarget} className="h-11 px-5 rounded-xl" style={{ background: "#FF4D1C", color: "#FFFFFF", fontFamily: font, fontWeight: 700 }}>
+            Ubah target
+          </button>
+        </div>
       </div>
     )
   }
 
   const actionsFor = (entry: Entry, size: "sm" | "md" | "rail") => {
-    const saved = bookmarkedIds.has(entry.key)
+    const saved = activity.isSaved("content", entry.key)
+    const toggle = () => {
+      const nowSaved = activity.toggleSaved("content", entry.key)
+      flash(nowSaved ? "Disimpan" : "Dihapus dari simpanan", 1600)
+    }
     if (size === "rail") {
       // Over video: bare icons with a soft shadow, so they don't cover the video
       return (
         <>
           <button
-            onClick={() => handleBookmark(entry.key)}
+            onClick={toggle}
             aria-label={saved ? "Hapus dari simpanan" : "Simpan"}
             aria-pressed={saved}
             className="w-10 h-10 flex items-center justify-center"
@@ -209,7 +357,7 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
     return (
       <>
         <button
-          onClick={() => handleBookmark(entry.key)}
+          onClick={toggle}
           aria-label={saved ? "Hapus dari simpanan" : "Simpan"}
           aria-pressed={saved}
           className={`${dim} rounded-full flex items-center justify-center shrink-0`}
@@ -230,7 +378,8 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
   }
 
   return (
-    <div className="relative w-full h-full overflow-hidden" style={{ background: "#0A0A0A" }}>
+    <div className="relative w-full h-full flex flex-col overflow-hidden" style={{ background: "#0A0A0A" }}>
+      {header}
       {notice && (
         <div
           role="status"
@@ -280,7 +429,7 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
         ref={scrollContainerRef}
         onScroll={markEngaged}
         onPointerDown={markEngaged}
-        className="h-full overflow-y-scroll snap-y snap-mandatory scrollbar-hide"
+        className="flex-1 min-h-0 overflow-y-scroll snap-y snap-mandatory scrollbar-hide"
         style={{ scrollBehavior: "smooth" }}
       >
         {entries.map((entry, index) => {
@@ -305,26 +454,61 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
                 skillTag={entry.item.skillTag}
                 active={active}
                 onNext={onNext}
-                reserveTop={reserveTop}
+                onStart={() => lessonStarted(entry.item.id)}
+                onFinish={() => lessonFinished(entry.item.id)}
+                reserveTop={false}
                 actions={actionsFor(entry, "sm")}
               />
             )
-          } else {
+          } else if (entry.kind === "quiz") {
             body = (
               <QuizCard
                 entry={entry}
                 careerLabel={careerLabel}
                 levelLabel={isHydrated ? `Level ${level}` : "Level –"}
                 chosen={quizAnswers[entry.item.id]}
-                onAnswer={(choice) => answerQuiz(entry.item.id, choice)}
+                onAnswer={(choice) => submitQuiz(entry.item.id, choice)}
                 actions={actionsFor(entry, "md")}
                 onSkip={onNext}
-                reserveTop={reserveTop}
+                reserveTop={false}
+              />
+            )
+          } else if (entry.kind === "job") {
+            body = (
+              <JobFeedCard
+                ranked={entry.ranked}
+                track={careerTrack}
+                studied={target.studied}
+                saved={activity.isSaved("job", entry.ranked.job.id)}
+                onToggleSave={() => toggleJobSaved(entry.ranked.job.id)}
+                onOpen={() => onOpenJob(entry.ranked.job.id)}
+                onSkip={onNext}
+                reserveTop={false}
+              />
+            )
+          } else if (entry.kind === "job-search") {
+            body = <JobSearchCard roleTitle={target.goal.title} learnerGoal={target.learnerGoal} onOpenJobs={onOpenJobs} reserveTop={false} />
+          } else if (entry.kind === "tip") {
+            body = <TipCard tip={entry.tip} actions={actionsFor(entry, "md")} onSkip={onNext} reserveTop={false} />
+          } else {
+            body = (
+              <ChallengeCard
+                challenge={entry.challenge}
+                record={activity.activity.challenges[entry.challenge.id]}
+                onStart={() => onOpenChallenge(entry.challenge.id)}
+                onSkip={onNext}
+                reserveTop={false}
               />
             )
           }
           return (
-            <div key={entry.key} className="snap-start snap-always relative w-full h-full overflow-hidden" style={{ background: "#0A0A0A" }}>
+            <div
+              key={entry.key}
+              className="snap-start snap-always relative w-full h-full overflow-hidden"
+              style={{ background: "#0A0A0A" }}
+              aria-roledescription="kartu feed"
+              aria-label={`${CATEGORY_LABELS[categoryOf(entry)]}: ${entry.title}`}
+            >
               {body}
             </div>
           )
@@ -337,6 +521,22 @@ export default function FeedScreen({ careerTrack, reserveTop = false, focusKey, 
       ` }} />
     </div>
   )
+}
+
+function categoryOf(entry: Entry) {
+  switch (entry.kind) {
+    case "video":
+    case "materi":
+      return "learn" as const
+    case "quiz":
+    case "challenge":
+      return "practice" as const
+    case "job":
+    case "job-search":
+      return "jobs" as const
+    case "tip":
+      return "tips" as const
+  }
 }
 
 /** "Cek pemahaman": a lesson's quiz, answered on the card. */
@@ -367,14 +567,17 @@ function QuizCard({
     <div className="h-full flex flex-col" style={{ background: "linear-gradient(160deg, #FFD60A14 0%, #0A0A0A 55%)" }}>
       {/* Top bar */}
       <div className={`shrink-0 flex items-center justify-between px-4 pb-2 ${reserveTop ? "pt-16" : "pt-4"}`}>
-        <span
-          className="px-3 py-1.5 rounded-full text-xs"
-          style={{ fontFamily: font, fontWeight: 500, letterSpacing: "0.02em", border: "1px solid #FF4D1C", color: "#FF4D1C" }}
-        >
-          {careerLabel}
+        <span className="flex items-center gap-2">
+          <CategoryChip label="Latihan" color="#FFD60A" />
+          <span
+            className="px-3 py-1 rounded-full text-xs"
+            style={{ fontFamily: font, fontWeight: 500, letterSpacing: "0.02em", border: "1px solid #FF4D1C", color: "#FF4D1C" }}
+          >
+            {careerLabel}
+          </span>
         </span>
         <span
-          className="px-3 py-1.5 rounded-full text-xs"
+          className="px-3 py-1 rounded-full text-xs"
           style={{ fontFamily: font, fontWeight: 500, letterSpacing: "0.02em", border: "1px solid #FFD60A", color: "#FFD60A" }}
         >
           {levelLabel}

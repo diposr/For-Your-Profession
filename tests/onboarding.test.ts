@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { onboardingSteps, stepAnswered } from "@/lib/onboarding"
 import OnboardingScreen from "@/components/screens/onboarding"
 import LearnerSettingsScreen from "@/components/screens/learner-settings"
+import { derivedJobGoal } from "@/lib/job-goal"
 import type { PartialLearnerPrefs } from "@/lib/learner"
 
 const EMPTY: PartialLearnerPrefs = { level: null, goal: null }
@@ -13,59 +14,77 @@ const ok = async () => ({ ok: true as const })
 const count = (html: string, needle: RegExp) => (html.match(needle) ?? []).length
 
 describe("onboarding steps", () => {
-  test("new learner: career, level, goal", () => {
-    assert.deepEqual(onboardingSteps(null, EMPTY), ["career", "level", "goal"])
+  test("new learner: job, level, goal, then the skill map", () => {
+    assert.deepEqual(onboardingSteps({ hasJobGoal: false, known: EMPTY }), ["job", "level", "goal", "map"])
   })
 
   test("existing account asks only what is missing", () => {
-    assert.deepEqual(onboardingSteps("data-analyst", EMPTY), ["level", "goal"])
-    assert.deepEqual(onboardingSteps("data-analyst", { level: "nol", goal: null }), ["goal"])
-    assert.deepEqual(onboardingSteps("data-analyst", { level: null, goal: "pindah-karier" }), ["level"])
-    assert.deepEqual(onboardingSteps("data-analyst", { level: "nol", goal: "pindah-karier" }), [])
+    assert.deepEqual(onboardingSteps({ hasJobGoal: true, known: EMPTY }), ["level", "goal"])
+    assert.deepEqual(onboardingSteps({ hasJobGoal: true, known: { level: "nol", goal: null } }), ["goal"])
+    assert.deepEqual(onboardingSteps({ hasJobGoal: true, known: { level: null, goal: "pindah-karier" } }), ["level"])
+    assert.deepEqual(onboardingSteps({ hasJobGoal: true, known: { level: "nol", goal: "pindah-karier" } }), [])
   })
 
-  test("a step needs its own answer to continue", () => {
-    assert.equal(stepAnswered("career", { career: null, level: "nol", goal: null }), false)
-    assert.equal(stepAnswered("level", { career: "x", level: "nol", goal: null }), true)
-    assert.equal(stepAnswered("goal", { career: "x", level: "nol", goal: null }), false)
+  test("account with level and goal but no target job: job step and its map only", () => {
+    assert.deepEqual(onboardingSteps({ hasJobGoal: false, known: { level: "dikit", goal: "mulai-karier" } }), ["job", "map"])
+  })
+
+  test("a step needs its own answer to continue; the map needs none", () => {
+    assert.equal(stepAnswered("job", { job: false, level: "nol", goal: null }), false)
+    assert.equal(stepAnswered("job", { job: true, level: null, goal: null }), true)
+    assert.equal(stepAnswered("level", { job: true, level: "nol", goal: null }), true)
+    assert.equal(stepAnswered("goal", { job: true, level: "nol", goal: null }), false)
+    assert.equal(stepAnswered("map", { job: false, level: null, goal: null }), true)
   })
 })
 
 describe("onboarding markup (server render)", () => {
-  test("career step: native radios, nothing preselected, no aria-pressed", () => {
+  test("job step first: free-text field, suggestions, optional JD; Lanjut disabled until a job is typed", () => {
     const html = renderToStaticMarkup(createElement(OnboardingScreen, { onComplete: ok }))
-    assert.match(html, /Pilih jalur kariermu/)
-    assert.equal(count(html, /type="radio"/g), 4)
-    assert.equal(count(html, /checked=""/g), 0)
-    assert.doesNotMatch(html, /aria-pressed/)
-    assert.match(html, /role="radiogroup"/)
-    assert.match(html, /1\/3/)
+    assert.match(html, /Pekerjaan apa yang kamu incar\?/)
+    assert.match(html, /type="text"/)
+    assert.match(html, /Junior Data Analyst/)
+    assert.match(html, /Business Analyst/)
+    assert.match(html, /Tempel deskripsi lowongan \(opsional\)/)
+    assert.match(html, /Preferensi lowongan \(opsional\)/)
+    assert.match(html, /1\/4/)
     assert.match(html, /<button[^>]*disabled=""[^>]*>Lanjut/)
     assert.doesNotMatch(html, /Nanti saja/)
   })
 
-  test("existing account with only the goal missing: one step with skip", () => {
+  test("existing account without a target job: title prefilled from the track, skip offered", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingScreen, { onComplete: ok, initialCareer: "data-analyst", known: { level: "nol", goal: "mulai-karier" }, onSkip: () => {} })
+    )
+    assert.match(html, /value="Junior Data Analyst"/)
+    assert.match(html, /Jalur belajar: Data Analyst/)
+    assert.match(html, /1\/2/)
+    assert.match(html, /Nanti saja/)
+    assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*>Lanjut/)
+  })
+
+  test("existing account with a target job and only the goal missing: one step with skip", () => {
     const html = renderToStaticMarkup(
       createElement(OnboardingScreen, {
         onComplete: ok,
         initialCareer: "product-manager",
+        existingGoal: derivedJobGoal("product-manager"),
         known: { level: "dikit", goal: null },
         onSkip: () => {},
       })
     )
     assert.match(html, /Apa tujuan utama kamu\?/)
-    assert.match(html, /Biar pengalaman belajar dan rekomendasi peluang karier lebih sesuai dengan langkahmu berikutnya\./)
     assert.match(html, /1\/1/)
     assert.match(html, /Mulai Belajar/)
     assert.match(html, /Nanti saja/)
     assert.equal(count(html, /type="radio"/g), 3)
-    assert.match(html, /Mencari pengalaman pertama, melalui magang atau pekerjaan awal\./)
   })
 
-  test("level step names the track and uses the new copy", () => {
-    const html = renderToStaticMarkup(createElement(OnboardingScreen, { onComplete: ok, initialCareer: "data-analyst", known: EMPTY }))
+  test("level step names the target's track", () => {
+    const html = renderToStaticMarkup(
+      createElement(OnboardingScreen, { onComplete: ok, initialCareer: "data-analyst", existingGoal: derivedJobGoal("data-analyst"), known: EMPTY })
+    )
     assert.match(html, /Seberapa jauh kamu sudah belajar Data Analyst\?/)
-    assert.match(html, /Feed kamu akan menyesuaikan pengalaman belajarmu, supaya materinya tidak terlalu mudah atau terlalu sulit\./)
     assert.match(html, /1\/2/)
     assert.equal(count(html, /checked=""/g), 0)
   })

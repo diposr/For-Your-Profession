@@ -1,5 +1,6 @@
 "use client"
 
+import { track } from "@/lib/analytics-client"
 import { useState, type FormEvent } from "react"
 import { Loader2 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
@@ -76,6 +77,8 @@ export default function AuthScreen() {
           options: { data: { display_name: name } },
         })
         if (error) return setError(friendlyError(error.message))
+        // No personal data in the event: name and email never leave this form.
+        track("signup_completed", { result: data.session ? "signed_in" : "needs_confirmation" })
         if (!data.session) {
           // Project has email confirmation enabled.
           setNotice("Cek email kamu untuk konfirmasi akun, lalu masuk.")

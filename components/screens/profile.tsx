@@ -1,15 +1,15 @@
 "use client"
 
-import { Bookmark, Clock, Settings, Share2, Briefcase, ChevronRight, Video, Award, TrendingUp, LogOut, Gauge } from "lucide-react"
+import { Bookmark, Share2, Briefcase, ChevronRight, Award, TrendingUp, LogOut, Gauge, Target, UserPlus } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { getCareerContent, getLevel, getBadgeStatus } from "@/lib/content"
 import PortfolioScreen from "@/components/screens/portfolio"
-import JobPortalScreen from "@/components/screens/job-portal"
 import LearnerSettingsScreen from "@/components/screens/learner-settings"
 import { EMPTY_PREFS, goalLabel, levelLabel, type LearnerPrefs, type PartialLearnerPrefs } from "@/lib/learner"
 import type { SaveResult } from "@/hooks/use-learner-prefs"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
+import { referralCode } from "@/lib/analytics-client"
 
 interface ProfileScreenProps {
   careerTrack: string
@@ -27,6 +27,12 @@ interface ProfileScreenProps {
   isDemo?: boolean
   /** Shown as a reminder when level/goal were skipped: re-opens the missing questions. */
   onCompleteLearnerPrefs?: () => void
+  /** Target job title shown in the menu. */
+  targetTitle: string
+  onEditTarget: () => void
+  onOpenJobs: () => void
+  onOpenSaved: () => void
+  onOpenProgress: () => void
 }
 
 function initialsOf(name: string): string {
@@ -44,8 +50,14 @@ export default function ProfileScreen({
   onLearnerPrefsChange,
   isDemo = false,
   onCompleteLearnerPrefs,
+  targetTitle,
+  onEditTarget,
+  onOpenJobs,
+  onOpenSaved,
+  onOpenProgress,
 }: ProfileScreenProps) {
-  const [view, setView] = useState<"main" | "portfolio" | "jobs" | "learner">("main")
+  const [view, setView] = useState<"main" | "portfolio" | "learner">("main")
+  const [shareNotice, setShareNotice] = useState<string | null>(null)
   const [portfolioNotice, setPortfolioNotice] = useState(false)
   const badgesRef = useRef<HTMLDivElement>(null)
 
@@ -70,9 +82,34 @@ export default function ProfileScreen({
 
   const openPortfolio = () => (signedIn ? setView("portfolio") : setPortfolioNotice(true))
 
+  /** "Ajak teman": a link with this browser's random referral code (no personal data). */
+  const inviteFriend = async () => {
+    const url = `${window.location.origin}/?ref=${referralCode()}&utm_source=referral`
+    const text = "Aku belajar persiapan kerja di FYP: materi, latihan, dan lowongan sesuai target pekerjaan."
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "FYP", text, url })
+        return
+      }
+      await navigator.clipboard.writeText(`${text}
+${url}`)
+      setShareNotice("Link ajakan disalin")
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") setShareNotice("Gagal membagikan, coba lagi")
+    }
+    setTimeout(() => setShareNotice(null), 2500)
+  }
+
   // Items without an onClick are not built yet: they render dimmed with "Segera hadir"
   // instead of looking tappable and doing nothing.
   const menuItems = [
+    {
+      id: "target",
+      label: "Target pekerjaan",
+      icon: <Target className="w-5 h-5" color="#FF8C42" />,
+      detail: targetTitle,
+      onClick: onEditTarget,
+    },
     {
       id: "learner",
       label: "Level & Tujuan",
@@ -90,11 +127,10 @@ export default function ProfileScreen({
       badge: `${earnedBadges.length}/${badges.length}`,
       onClick: () => badgesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
     },
-    { id: "jobs", label: "Job Portal", icon: <Briefcase className="w-5 h-5" color="#FF8C42" />, onClick: () => setView("jobs") },
-    { id: "creator", label: "Become a Creator", icon: <Video className="w-5 h-5" color="#FF8C42" /> },
-    { id: "bookmarks", label: "Bookmarks", icon: <Bookmark className="w-5 h-5" color="#FF8C42" /> },
-    { id: "history", label: "Riwayat Belajar", icon: <Clock className="w-5 h-5" color="#FF8C42" /> },
-    { id: "settings", label: "Pengaturan", icon: <Settings className="w-5 h-5" color="#FF8C42" /> },
+    { id: "jobs", label: "Lowongan", icon: <Briefcase className="w-5 h-5" color="#FF8C42" />, detail: "Lowongan untuk targetmu + situs kerja", onClick: onOpenJobs },
+    { id: "saved", label: "Tersimpan", icon: <Bookmark className="w-5 h-5" color="#FF8C42" />, onClick: onOpenSaved },
+    { id: "progress", label: "Progres & peta skill", icon: <TrendingUp className="w-5 h-5" color="#FF8C42" />, onClick: onOpenProgress },
+    { id: "invite", label: "Ajak teman", icon: <UserPlus className="w-5 h-5" color="#FF8C42" />, detail: "Bagikan link FYP", onClick: inviteFriend },
     ...(onSignOut
       ? [{ id: "sign-out", label: "Keluar", icon: <LogOut className="w-5 h-5" color="#FF8C42" />, onClick: onSignOut }]
       : []),
@@ -107,25 +143,6 @@ export default function ProfileScreen({
     detail?: string
     onClick?: () => void | Promise<void>
   }[]
-
-  if (view === "jobs") {
-    return (
-      <JobPortalScreen
-        key={learnerPrefs.goal ?? "none"}
-        careerTrack={careerTrack}
-        trackLabel={content.levelTitle}
-        goal={learnerPrefs.goal}
-        onBack={() => setView("main")}
-        onOpenPortfolio={() => {
-          if (signedIn) setView("portfolio")
-          else {
-            setView("main")
-            setPortfolioNotice(true)
-          }
-        }}
-      />
-    )
-  }
 
   if (view === "learner" && onLearnerPrefsChange) {
     return <LearnerSettingsScreen prefs={learnerPrefs} onSave={onLearnerPrefsChange} onBack={() => setView("main")} isDemo={isDemo} />
@@ -193,7 +210,7 @@ export default function ProfileScreen({
               color: '#FF4D1C'
             }}
           >
-            {content.levelTitle}
+            {targetTitle}
           </span>
           <div className="flex items-center gap-1.5 mt-1">
             <TrendingUp className="w-3 h-3" color="#FFD60A" />
@@ -489,7 +506,7 @@ export default function ProfileScreen({
               ? "Level dan tujuanmu belum diatur, jadi Feed masih memakai urutan umum."
               : !learnerPrefs.level
                 ? "Levelmu belum diatur, jadi Feed masih memakai urutan umum."
-                : "Tujuanmu belum diatur, jadi Job Portal belum punya pilihan awal."}
+                : "Tujuanmu belum diatur, jadi lowongan belum punya pilihan level awal."}
           </p>
           <button
             onClick={onCompleteLearnerPrefs}
@@ -499,6 +516,12 @@ export default function ProfileScreen({
             Lengkapi
           </button>
         </div>
+      )}
+
+      {shareNotice && (
+        <p role="status" className="mb-2 text-center" style={{ fontFamily: "'Cabinet Grotesk', sans-serif", fontSize: '13px', color: '#7BE0A0' }}>
+          {shareNotice}
+        </p>
       )}
 
       {/* Menu List */}

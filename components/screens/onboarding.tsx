@@ -1,9 +1,14 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
-import { BarChart3, Palette, Megaphone, Users, Loader2, ArrowLeft, Check } from "lucide-react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { Loader2, ArrowLeft } from "lucide-react"
 import BrandLogo from "@/components/brand-logo"
 import LearnerOptions from "@/components/learner-options"
+import JobGoalForm, { TRACK_CHOICES } from "@/components/job-goal-form"
+import SkillMap from "@/components/skill-map"
+import { getJobAnalyzer } from "@/lib/ai/job-analyzer"
+import { requiredCompetencies, type JobDescriptionAnalysis } from "@/lib/competencies"
+import { EMPTY_DRAFT, goalFromDraft, resolveDraft, type JobDraft, type JobGoal } from "@/lib/job-goal"
 import {
   EMPTY_PREFS,
   GOAL_OPTIONS,
@@ -14,42 +19,49 @@ import {
   type PartialLearnerPrefs,
 } from "@/lib/learner"
 import { onboardingSteps, stepAnswered, type OnboardingStep } from "@/lib/onboarding"
+import { READINESS_DISCLAIMER } from "@/lib/skill-progress"
+import { defaultRoleForTrack } from "@/lib/roles"
 
 const font = "'Cabinet Grotesk', sans-serif"
 
 export type OnboardingResult = { ok: true } | { ok: false; error: string }
 
+export interface OnboardingAnswers {
+  career: string
+  prefs: LearnerPrefs
+  /** null when the job step was not asked (the account already has a target job). */
+  goal: JobGoal | null
+}
+
 interface OnboardingScreenProps {
   /** Saves everything at once; the app moves on only after it resolves ok. */
-  onComplete: (career: string, prefs: LearnerPrefs) => Promise<OnboardingResult>
-  /** Track already chosen (existing account): the career step is skipped. */
+  onComplete: (answers: OnboardingAnswers) => Promise<OnboardingResult>
+  /** Track already chosen (existing account). */
   initialCareer?: string | null
+  /** Target job already saved: the job step is skipped. */
+  existingGoal?: JobGoal | null
   /** Answers already stored; only the missing questions are asked. */
   known?: PartialLearnerPrefs
   /** "Nanti saja" for existing accounts; nothing is saved. */
   onSkip?: () => void
 }
 
-export const CAREERS = [
-  { id: "data-analyst", name: "Data Analyst", subtitle: "Analisis data & insight", icon: BarChart3, accentColor: "#FF4D1C" },
-  { id: "ui-ux-designer", name: "UI/UX Designer", subtitle: "Desain produk digital", icon: Palette, accentColor: "#FF8C42" },
-  { id: "digital-marketing", name: "Digital Marketing", subtitle: "Strategi pemasaran online", icon: Megaphone, accentColor: "#FFD60A" },
-  { id: "product-manager", name: "Product Manager", subtitle: "Manajemen produk", icon: Users, accentColor: "#FF4D1C" },
-]
-
 const titleStyle = { fontFamily: font, fontWeight: 800, fontSize: "22px", lineHeight: 1.25, color: "#FAFAFA", letterSpacing: "-0.02em" }
 const subtitleStyle = { fontFamily: font, fontSize: "14px", lineHeight: 1.5, color: "#AAAAAA" }
 
 /**
- * Onboarding in up to three quick questions: career track, level, goal.
- * Answers stay in memory (Back keeps them) and are saved together on
- * "Mulai Belajar"; nothing is stored before that.
+ * Job-first onboarding: target job (with optional job description and
+ * preferences) → level → goal → skill map. Answers stay in memory (Back keeps
+ * them) and are saved together on "Mulai Belajar"; nothing is stored before.
  */
-export default function OnboardingScreen({ onComplete, initialCareer, known = EMPTY_PREFS, onSkip }: OnboardingScreenProps) {
+export default function OnboardingScreen({ onComplete, initialCareer, existingGoal = null, known = EMPTY_PREFS, onSkip }: OnboardingScreenProps) {
   // Fixed on mount, so the flow doesn't reshuffle when saved data arrives mid-way.
-  const [steps] = useState<OnboardingStep[]>(() => onboardingSteps(initialCareer, known))
+  const [steps] = useState<OnboardingStep[]>(() => onboardingSteps({ hasJobGoal: Boolean(existingGoal), known }))
   const [index, setIndex] = useState(0)
-  const [career, setCareer] = useState<string | null>(initialCareer ?? null)
+  const [draft, setDraft] = useState<JobDraft>(() =>
+    initialCareer && !existingGoal ? { ...EMPTY_DRAFT, title: defaultRoleForTrack(initialCareer).title } : EMPTY_DRAFT
+  )
+  const [analysis, setAnalysis] = useState<JobDescriptionAnalysis | null>(null)
   const [level, setLevel] = useState<LearnerLevel | null>(known.level)
   const [goal, setGoal] = useState<LearnerGoal | null>(known.goal)
   const [saving, setSaving] = useState(false)
@@ -58,13 +70,19 @@ export default function OnboardingScreen({ onComplete, initialCareer, known = EM
   const headingRef = useRef<HTMLHeadingElement>(null)
   const firstRender = useRef(true)
   const headingId = useId()
-  const careerName = useId().replace(/:/g, "")
 
   const step = steps[index]
   const isLast = index === steps.length - 1
-  const canContinue = step ? stepAnswered(step, { career, level, goal }) : false
-  const trackName = CAREERS.find((c) => c.id === career)?.name ?? "jalur ini"
+  const resolution = resolveDraft(draft)
+  const jobReady = Boolean(resolution.role && resolution.track)
+  const canContinue = step ? stepAnswered(step, { job: jobReady, level, goal }) : false
+  const track = existingGoal?.track ?? resolution.track ?? initialCareer ?? null
+  const trackName = TRACK_CHOICES.find((t) => t.id === track)?.name ?? "jalur ini"
   const existingAccount = Boolean(initialCareer)
+  const required = useMemo(
+    () => (track ? requiredCompetencies(track, analysis?.competencies.map((c) => c.id) ?? []) : []),
+    [track, analysis]
+  )
 
   // Move focus to the new question after Lanjut / Kembali (not on first load).
   useEffect(() => {
@@ -76,12 +94,15 @@ export default function OnboardingScreen({ onComplete, initialCareer, known = EM
   }, [index])
 
   const finish = async () => {
-    if (!career || !level || !goal || savingRef.current) return
+    if (!level || !goal || savingRef.current) return
+    const jobGoal = existingGoal ? null : goalFromDraft(draft, analysis?.competencies.map((c) => c.id) ?? [])
+    const career = existingGoal?.track ?? jobGoal?.track ?? initialCareer
+    if (!career || (!existingGoal && !jobGoal)) return
     savingRef.current = true
     setSaving(true)
     setError(null)
     try {
-      const result = await onComplete(career, { level, goal })
+      const result = await onComplete({ career, prefs: { level, goal }, goal: jobGoal })
       if (!result.ok) setError(result.error)
     } catch {
       setError("Gagal menyimpan. Cek koneksi kamu.")
@@ -91,8 +112,12 @@ export default function OnboardingScreen({ onComplete, initialCareer, known = EM
     }
   }
 
-  const next = () => {
+  const next = async () => {
     if (!canContinue || saving) return
+    if (step === "job" && resolution.track) {
+      // Rule-based analysis on the device (see lib/ai/job-analyzer.ts).
+      setAnalysis(draft.jd.trim() ? await getJobAnalyzer().analyze(resolution.track, draft.jd) : null)
+    }
     if (isLast) finish()
     else {
       setError(null)
@@ -103,7 +128,7 @@ export default function OnboardingScreen({ onComplete, initialCareer, known = EM
   if (!step) return null
 
   return (
-    <div className="min-h-screen flex flex-col px-5 pt-10 pb-8 safe-area-inset-top safe-area-inset-bottom" style={{ background: "#0A0A0A" }}>
+    <div className="min-h-dvh md:min-h-full flex flex-col px-5 pt-10 pb-8 safe-area-inset-top safe-area-inset-bottom" style={{ background: "#0A0A0A" }}>
       {/* Same logo on every step, so the flow feels like one screen */}
       <div className="text-center mb-5 -mt-2">
         <h1 className="flex justify-center">
@@ -143,60 +168,11 @@ export default function OnboardingScreen({ onComplete, initialCareer, known = EM
       <div className="flex-1">
         {existingAccount && index === 0 && (
           <p className="mb-3" style={{ fontFamily: font, fontSize: "13px", fontWeight: 600, color: "#FF8C42" }}>
-            Baru: pengalaman belajarmu sekarang bisa disesuaikan
+            Baru: FYP sekarang menyusun belajarmu dari pekerjaan yang kamu incar
           </p>
         )}
 
-        {step === "career" && (
-          <>
-            <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-4 outline-none" style={{ ...titleStyle, fontSize: "18px", fontWeight: 700 }}>
-              Pilih jalur kariermu
-            </h2>
-            <div role="radiogroup" aria-labelledby={headingId} className="grid grid-cols-2 gap-3">
-              {CAREERS.map((c) => {
-                const Icon = c.icon
-                const selected = career === c.id
-                return (
-                  <label key={c.id} className="relative block cursor-pointer">
-                    <input
-                      type="radio"
-                      name={`career${careerName}`}
-                      value={c.id}
-                      checked={selected}
-                      onChange={() => setCareer(c.id)}
-                      className="peer sr-only"
-                    />
-                    <span
-                      className="relative block h-full p-4 rounded-xl text-left transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#FFD60A]"
-                      style={{
-                        background: selected ? `${c.accentColor}14` : "#1C1C1C",
-                        border: `1px solid ${selected ? c.accentColor : "#2A2A2A"}`,
-                        boxShadow: selected ? `inset 0 0 0 1px ${c.accentColor}` : "none",
-                      }}
-                    >
-                      <span
-                        aria-hidden
-                        className="absolute top-3 right-3 w-5 h-5 rounded-full flex items-center justify-center"
-                        style={{ background: selected ? c.accentColor : "transparent", border: `1.5px solid ${selected ? c.accentColor : "#555555"}` }}
-                      >
-                        {selected && <Check className="w-3 h-3" color="#0A0A0A" strokeWidth={3} />}
-                      </span>
-                      <span className="w-10 h-10 rounded-lg flex items-center justify-center mb-3" style={{ background: `${c.accentColor}15` }}>
-                        <Icon className="h-5 w-5" style={{ color: c.accentColor }} aria-hidden />
-                      </span>
-                      <span className="block text-sm" style={{ fontFamily: font, fontWeight: 700, color: "#FAFAFA" }}>
-                        {c.name}
-                      </span>
-                      <span className="block text-xs mt-0.5" style={{ fontFamily: font, color: "#999999" }}>
-                        {c.subtitle}
-                      </span>
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
-          </>
-        )}
+        {step === "job" && <JobGoalForm draft={draft} onChange={setDraft} headingRef={headingRef} />}
 
         {step === "level" && (
           <>
@@ -219,6 +195,25 @@ export default function OnboardingScreen({ onComplete, initialCareer, known = EM
               Biar pengalaman belajar dan rekomendasi peluang karier lebih sesuai dengan langkahmu berikutnya.
             </p>
             <LearnerOptions name="goal" labelledBy={headingId} options={GOAL_OPTIONS} value={goal} onChange={setGoal} />
+          </>
+        )}
+
+        {step === "map" && (
+          <>
+            <h2 ref={headingRef} tabIndex={-1} className="outline-none" style={titleStyle}>
+              Peta skill {draft.title.trim() || trackName}
+            </h2>
+            <p className="mt-2 mb-5" style={subtitleStyle}>
+              {analysis && analysis.competencies.length > 0
+                ? `${analysis.competencies.length} skill ditemukan di lowongan yang kamu tempel. Feed-mu memprioritaskan skill itu.`
+                : analysis
+                  ? "Tidak ada skill dari peta FYP yang ditemukan di teks lowongan. Feed memakai peta standar posisi ini."
+                  : "Skill yang biasanya diminta untuk posisi ini. Feed-mu disusun dari sini."}
+            </p>
+            <SkillMap required={required} evidence={analysis?.competencies} unmapped={analysis?.unmapped} />
+            <p className="mt-5" style={{ fontFamily: font, fontSize: "12px", lineHeight: 1.5, color: "#999999" }}>
+              {READINESS_DISCLAIMER}
+            </p>
           </>
         )}
       </div>
