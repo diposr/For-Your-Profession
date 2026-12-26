@@ -306,6 +306,7 @@ describe("analytics", () => {
 describe("tabs", () => {
   test("the old Quest tab opens Progres; unknown tabs are rejected", () => {
     assert.equal(migrateTab("quest"), "progress")
+    assert.equal(migrateTab("saved"), "profile", "Tersimpan moved into Profil")
     assert.equal(migrateTab("feed"), "feed")
     assert.equal(migrateTab("job-portal"), null)
   })

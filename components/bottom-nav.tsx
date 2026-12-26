@@ -1,6 +1,6 @@
 "use client"
 
-import { Flame, Bookmark, TrendingUp, User } from "lucide-react"
+import { Flame, TrendingUp, User } from "lucide-react"
 import type { Tab } from "@/lib/tabs"
 
 interface BottomNavProps {
@@ -10,14 +10,13 @@ interface BottomNavProps {
 
 const TAB_ITEMS: { id: Tab; label: string; icon: React.FC<any> }[] = [
   { id: "feed", label: "Untukmu", icon: Flame },
-  { id: "saved", label: "Tersimpan", icon: Bookmark },
   { id: "progress", label: "Progres", icon: TrendingUp },
   { id: "profile", label: "Profil", icon: User },
 ]
 
 /**
- * Slim tab bar with short labels, so the Feed keeps most of the screen while
- * the newer tabs (Tersimpan, Progres) stay discoverable.
+ * Slim tab bar with short labels, so the Feed keeps most of the screen.
+ * Tersimpan lives in Profil.
  */
 export default function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
   return (

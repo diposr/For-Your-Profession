@@ -119,6 +119,7 @@ ${url}`)
       detail: learnerPrefs.goal ? `Tujuan: ${goalLabel(learnerPrefs.goal)}` : "Tujuan belum diatur",
       onClick: onLearnerPrefsChange ? () => setView("learner") : undefined,
     },
+    { id: "saved", label: "Tersimpan", icon: <Bookmark className="w-5 h-5" color="#FF8C42" />, detail: "Lowongan, materi, dan tips yang kamu simpan", onClick: onOpenSaved },
     { id: "share", label: "Bagikan Portofolio", icon: <Share2 className="w-5 h-5" color="#FF8C42" />, onClick: openPortfolio },
     {
       id: "badges",
@@ -128,7 +129,6 @@ ${url}`)
       onClick: () => badgesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
     },
     { id: "jobs", label: "Lowongan", icon: <Briefcase className="w-5 h-5" color="#FF8C42" />, detail: "Lowongan untuk targetmu + situs kerja", onClick: onOpenJobs },
-    { id: "saved", label: "Tersimpan", icon: <Bookmark className="w-5 h-5" color="#FF8C42" />, onClick: onOpenSaved },
     { id: "progress", label: "Progres & peta skill", icon: <TrendingUp className="w-5 h-5" color="#FF8C42" />, onClick: onOpenProgress },
     { id: "invite", label: "Ajak teman", icon: <UserPlus className="w-5 h-5" color="#FF8C42" />, detail: "Bagikan link FYP", onClick: inviteFriend },
     ...(onSignOut

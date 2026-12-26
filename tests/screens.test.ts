@@ -52,26 +52,49 @@ describe("Skill search screen (server render)", () => {
   const render = (props: Partial<Parameters<typeof SkillSearchScreen>[0]> = {}) =>
     renderToStaticMarkup(createElement(SkillSearchScreen, { onSubmit: () => {}, ...props }))
 
-  test("asks what skill to learn, with a search box, level chips and suggestions", () => {
-    const html = render()
+  test("greets, asks what skill to learn, and shows a search box with a level filter", () => {
+    const html = render({ displayName: "Budi Santoso", now: new Date("2026-12-26T00:00:00Z") })
+    assert.match(html, /Selamat pagi, Budi/)
     assert.match(html, /Mau belajar skill apa hari ini\?/)
     assert.match(html, /role="search"/)
     assert.match(html, /type="search"/)
     assert.match(html, /maxLength="60"/)
-    assert.match(html, /Masih nol/)
-    assert.match(html, /Public speaking/)
+    assert.match(html, /aria-label="Filter level"/)
+    assert.match(html, /aria-expanded="false"/)
     assert.match(html, /disusun AI \(Claude\) dan bisa saja keliru/)
   })
 
-  test("signed-out visitors see that generating needs a free account", () => {
+  test("lists trending skills with a sources toggle", () => {
+    const html = render()
+    assert.match(html, /Lagi tren/)
+    assert.match(html, /Prompt AI/)
+    assert.match(html, /Keamanan Siber/)
+    assert.match(html, /Public Speaking/)
+    assert.match(html, />.*Sumber</)
+  })
+
+  test("recommends one starter per track, or the learner's own track", () => {
+    const starters = render()
+    assert.match(starters, /Mulai dari sini/)
+    assert.match(starters, /Figma Dasar/)
+    assert.match(starters, /Product Roadmap/)
+    const mine = render({ recommendTrack: "data-analyst" })
+    assert.match(mine, /Rekomendasi untukmu/)
+    assert.match(mine, /SQL Dasar/)
+    assert.match(mine, /Jalur Data Analyst/)
+    assert.doesNotMatch(mine, /Figma Dasar/)
+  })
+
+  test("signed-out visitors can sign in and are told the feed needs a free account", () => {
     const html = render({ signedOut: true, onSignIn: () => {} })
-    assert.match(html, /perlu akun gratis/)
+    assert.match(html, /setelah kamu masuk\. Gratis\./)
     assert.match(html, />Masuk</)
   })
 
-  test("demo mode suggests only skills with FYP content and says it uses no AI", () => {
+  test("demo mode shows only trending skills with FYP content and says it uses no AI", () => {
     const html = render({ curatedOnly: true })
-    assert.doesNotMatch(html, /Public speaking/)
+    assert.doesNotMatch(html, /Public Speaking/)
+    assert.doesNotMatch(html, /Prompt AI/)
     assert.match(html, /tanpa AI/)
   })
 

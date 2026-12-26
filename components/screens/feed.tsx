@@ -262,7 +262,7 @@ export default function FeedScreen({
   const toggleJobSaved = (jobId: string) => {
     const nowSaved = activity.toggleSaved("job", jobId)
     if (nowSaved) track("job_saved", { job_id: jobId })
-    flash(nowSaved ? "Lowongan disimpan" : "Dihapus dari simpanan", 1600)
+    flash(nowSaved ? "Lowongan disimpan di Profil > Tersimpan" : "Dihapus dari simpanan", 2000)
   }
 
   // Hold the ?demo=1 auto-tour while the viewer is scrolling or tapping the
@@ -415,7 +415,7 @@ export default function FeedScreen({
     const saved = canSave && activity.isSaved("content", entry.key)
     const toggle = () => {
       const nowSaved = activity.toggleSaved("content", entry.key)
-      flash(nowSaved ? "Disimpan" : "Dihapus dari simpanan", 1600)
+      flash(nowSaved ? "Disimpan di Profil > Tersimpan" : "Dihapus dari simpanan", 2000)
     }
     if (size === "rail") {
       // Over video: bare icons with a soft shadow, so they don't cover the video

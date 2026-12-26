@@ -29,7 +29,7 @@ Pembayaran sengaja **tidak** dibuat. Data lowongan masih **contoh berlabel** kar
 
 Bukti teknis:
 
-- 217 tes otomatis lulus (sebelumnya 140);
+- 271 tes otomatis lulus (sebelumnya 140);
 - type-check bersih;
 - `next build` produksi sukses.
 
@@ -45,18 +45,17 @@ Verifikasi di browser untuk putaran ini **belum** dilakukan (lihat D.30).
 
 ### 3. Struktur produk baru
 
-**Navigasi bawah (4 tab)**
+**Navigasi bawah (3 tab)**
 
 | Tab | Isi |
 |---|---|
-| **Untukmu** | Feed dengan 4 kategori kartu: Belajar, Latihan, Lowongan, Tips Karier. Chip target di atas untuk mengubah target. |
-| **Tersimpan** | Lowongan, materi, dan tips yang disimpan, dengan filter. |
+| **Untukmu** | Layar search skill (sapaan, search bar dengan filter level, "Lagi tren", rekomendasi) atau Feed yang sedang dibuka. Feed punya 4 kategori kartu: Belajar, Latihan, Lowongan, Tips Karier. |
 | **Progres** | Kartu target; ringkasan materi, kuis, latihan, dan skill; peta skill dengan status per kompetensi; tantangan kerja; Rencana 7 Hari (Quest lama); Job Ready Pack; kode kampus. |
-| **Profil** | Target pekerjaan, Lowongan, Tersimpan, Progres & peta skill, Level & Tujuan, portofolio, badge, Ajak teman. |
+| **Profil** | Tersimpan (lowongan, materi, dan tips yang disimpan, dengan filter), target pekerjaan, Lowongan, Progres & peta skill, Level & Tujuan, portofolio, badge, Ajak teman. |
 
-**Layar overlay:** detail lowongan, daftar lowongan, tantangan kerja, Job Ready Pack, ubah target.
+**Layar overlay:** Tersimpan, detail lowongan, daftar lowongan, tantangan kerja, Job Ready Pack, ubah target.
 
-Tab "quest" yang tersimpan dari versi lama otomatis dibuka sebagai Progres.
+Tab "quest" yang tersimpan dari versi lama otomatis dibuka sebagai Progres, dan tab "saved" sebagai Profil.
 
 ### 4. Alur pengguna sekarang
 
@@ -77,7 +76,7 @@ Tab "quest" yang tersimpan dari versi lama otomatis dibuka sebagai Progres.
    - Isinya: syarat, skill, lokasi, tipe, pengalaman, pendidikan, gaji ("Tidak dicantumkan" bila kosong), sumber, tanggal terbit, batas waktu, dan status (Aktif / Segera ditutup / Mungkin sudah tidak aktif / Sudah ditutup).
    - Kecocokan skill ditulis "X dari Y skill sudah kamu pelajari di FYP", lengkap dengan alasan lowongan itu muncul. Tidak pernah ditampilkan sebagai peluang diterima.
    - Lamar membuka halaman resmi di tab baru. Untuk lowongan contoh, tombolnya nonaktif dan diganti "Cari lowongan nyata".
-6. **Simpan dan lanjutkan.** Simpan lowongan atau konten, lalu buka lagi dari Tersimpan. Kunjungan berikutnya langsung masuk Feed tanpa onboarding ulang.
+6. **Simpan dan lanjutkan.** Simpan lowongan atau konten, lalu buka lagi dari Profil > Tersimpan. Kunjungan berikutnya langsung masuk Feed tanpa onboarding ulang.
 7. **Progres dan tantangan kerja mini.** Tantangan Data Analyst berisi data penjualan 6 bulan sebuah toko fiktif: baca tren, hitung nilai rata-rata pesanan, tafsirkan grafik, lalu tulis rekomendasi.
 
 ### 5. Fitur yang dipertahankan
@@ -242,6 +241,22 @@ Provider React: `ActivityProvider` (`hooks/use-activity.tsx`) dan `TargetProvide
 - **[Belum diuji]** Migrasi `20261227000000_ai_generations.sql` belum diterapkan; skrip cek `supabase/tests/ai_generations_check.sql` belum dijalankan. Sampai diterapkan, batas harian dihitung per instance server (lunak, hilang saat restart).
 - **[Butuh uji nyata]** Waktu tunggu generasi (target di bawah 30 detik) dan batas durasi fungsi Vercel (`maxDuration = 60`).
 
+### 14b. Layar search: tren dan rekomendasi
+
+Tata letaknya mengikuti referensi aplikasi travel dari tim (sapaan, search bar + tombol filter, baris "Popular", carousel "Recommended"), tetapi tetap memakai tema gelap dan oranye FYP.
+
+- **Sapaan:** avatar inisial, "Selamat pagi/siang/sore/malam" menurut jam WIB, dan nama depan dari profil (bila login).
+- **Search bar + tombol filter:** tombol oranye membuka pilihan level (opsional). Titik kuning muncul bila level dipilih.
+- **"Lagi tren":** 8 skill yang naik di laporan pasar kerja (`TRENDING_SKILLS` di `lib/skill-discovery.ts`). Tombol "Sumber" menampilkan link laporan dan alasan tiap skill. Sumber, dicek 26 Des 2026:
+  - WEF Future of Jobs Report 2025 (AI & big data, keamanan siber, literasi teknologi, berpikir kreatif, berpikir analitis);
+  - LinkedIn Skills on the Rise 2026, **edisi AS** (prompt engineering, AI for business, otomasi alur kerja, public speaking, social media branding). Edisi Indonesia untuk daftar skill belum ditemukan;
+  - LinkedIn Jobs on the Rise 2025 Indonesia (cyber security engineer, SOC analyst).
+- **Rekomendasi:** 4 skill inti jalur target pengguna. Tanpa target: satu skill awal dari tiap jalur ("Mulai dari sini"). Semua rekomendasi punya materi kurasi FYP, jadi tetap jalan tanpa AI (diuji: `detectTrack` tiap rekomendasi = jalurnya).
+- **Mode demo:** hanya skill tren yang punya materi kurasi yang tampil (saat ini Analisis Data dan Social Branding).
+- **Gambar:** kotak gradien + ikon lucide, bukan foto stok, supaya tidak ada urusan lisensi.
+
+Daftar tren ditulis manual di kode. Belum ada pembaruan otomatis dari data pencarian pengguna. **[Butuh keputusan]**: siapa yang memperbarui daftar ini dan seberapa sering.
+
 ### 15. Sumber data lowongan dan batasannya
 
 - **[Contoh]** 10 lowongan contoh di `lib/job-listings.ts`:
@@ -373,7 +388,7 @@ Tidak ada angka pendapatan, CAC, LTV, retensi, atau WTP yang diklaim.
 
 ### 26. Hasil tes
 
-**[Terverifikasi]** `npm run test`: **217 lulus, 0 gagal** (36 suite). Sebelum transformasi: 140.
+**[Terverifikasi]** `npm run test` (26 Des 2026, setelah layar search baru): **271 lulus, 0 gagal** (52 suite). Putaran transformasi pertama: 217. Sebelum transformasi: 140.
 
 Suite baru dan yang diperbarui:
 
@@ -409,7 +424,8 @@ Suite baru dan yang diperbarui:
   - billing: tidak ada checkout, benefit tidak bisa dipakai, parsing harga, status entitlement dari tanggal, tingkat akses, kode kohort;
   - analytics: 23 event, props bebas atau email dibuang, validasi event, atribusi, kode kampus tidak masuk event;
   - migrasi tab.
-- `tests/screens.test.ts`: render layar Job Ready Pack (tanpa tombol beli, semua benefit "Belum tersedia", sekali bayar) dan peta skill.
+- `tests/screens.test.ts`: render layar Job Ready Pack (tanpa tombol beli, semua benefit "Belum tersedia", sekali bayar), peta skill, dan layar search (sapaan, filter level, "Lagi tren", rekomendasi per jalur, mode demo, saat memuat).
+- `tests/skill-discovery.test.ts`: daftar tren valid dan bersumber, rekomendasi per jalur dan fallback kurasinya, sapaan menurut jam WIB, nama depan.
 - `tests/onboarding.test.ts` (diperbarui): langkah job → level → goal → map, markup langkah pekerjaan, akun lama.
 
 ### 27. TypeScript
@@ -427,12 +443,13 @@ Suite baru dan yang diperbarui:
 
 ### 29. Build
 
-**[Terverifikasi]** `next build` (Node 20.20.2) sukses: compile, TypeScript, dan 5 halaman statis.
+**[Terverifikasi]** `next build` (Node 20.20.2, 26 Des 2026) sukses: compile, TypeScript, dan 6 halaman statis.
 
 | Route | Jenis |
 |---|---|
 | `/` | statis |
 | `/api/events` | dinamis |
+| `/api/skills/generate` | dinamis |
 | `/p/[slug]` | dinamis |
 | Proxy (Middleware) | aktif |
 
@@ -559,7 +576,7 @@ Alur Data Analyst: onboarding pekerjaan → peta skill → Feed → tantangan ke
 
 ### Rekomendasi langkah berikutnya (berurutan)
 
-1. **Cek preview Vercel** dari branch `feat/job-based-learning` di ponsel dan desktop. Jalur yang dicek: onboarding → Feed → detail lowongan → tantangan → Tersimpan → Progres → Job Ready Pack → ubah target.
+1. **Cek preview Vercel** dari branch `feat/job-based-learning` di ponsel dan desktop. Jalur yang dicek: search skill → Feed → detail lowongan → tantangan → Profil > Tersimpan → Progres → Job Ready Pack → ubah target.
 2. **Terapkan migrasi ke staging** dan jalankan `job_discovery_mvp_check.sql` sampai `ALL CHECKS PASSED`.
 3. **Ganti lowongan contoh** dengan 10–20 lowongan Junior Data Analyst nyata dari halaman karier resmi, dicek mingguan.
 4. **Jalankan program concierge** (`concierge/`) untuk mengukur retensi dan kemauan membayar review praktisi.

@@ -19,8 +19,11 @@ export default function SavedScreen({
   onOpenJob,
   onOpenInFeed,
   onOpenChallenge,
+  onBack,
   reserveTop = false,
 }: {
+  /** Opened from Profil as a full-screen view. */
+  onBack?: () => void
   onOpenJob: (id: string) => void
   onOpenInFeed: (key: string) => void
   onOpenChallenge: (id: string) => void
@@ -34,7 +37,7 @@ export default function SavedScreen({
 
   return (
     <div className="h-full flex flex-col" style={{ background: "#0A0A0A" }}>
-      <ScreenHeader title="Tersimpan" reserveTop={reserveTop} />
+      <ScreenHeader title="Tersimpan" onBack={onBack} reserveTop={reserveTop} />
       <div className="shrink-0 px-5 pb-3 flex gap-2" role="tablist" aria-label="Jenis simpanan">
         {(
           [

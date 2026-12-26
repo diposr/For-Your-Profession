@@ -49,7 +49,7 @@ import TargetSettingsScreen, { type TargetSaveResult } from "@/components/screen
 import BottomNav from "@/components/bottom-nav"
 import { FullScreenLoader } from "@/components/logo-loader"
 
-const TAB_LABELS: Record<Tab, string> = { feed: "Untukmu", saved: "Tersimpan", progress: "Progres", profile: "Profil" }
+const TAB_LABELS: Record<Tab, string> = { feed: "Untukmu", progress: "Progres", profile: "Profil" }
 
 /** Shown when a skill has no FYP content and AI cannot be used right now. */
 const CURATED_HINT = "Untuk sementara coba skill yang punya materi kurasi FYP, misalnya Excel, SQL, Figma, SEO, atau Product roadmap."
@@ -81,7 +81,13 @@ function DemoOverlay({ activeTab, timeRemaining, totalDuration }: { activeTab: T
 }
 
 /** Full-screen views opened over the tabs (a stack, so Back returns to the previous one). */
-type Overlay = { kind: "job"; id: string } | { kind: "jobs" } | { kind: "challenge"; id: string } | { kind: "pack" } | { kind: "target" }
+type Overlay =
+  | { kind: "job"; id: string }
+  | { kind: "jobs" }
+  | { kind: "challenge"; id: string }
+  | { kind: "pack" }
+  | { kind: "target" }
+  | { kind: "saved" }
 
 /** Phone frame on desktop (≥ md), full screen on mobile. One tree for both, so nothing is mounted twice. */
 const FRAME =
@@ -93,7 +99,7 @@ const FRAME =
  *   with the job track (target job, skill map, jobs) available from Profil.
  * 1. Hydration guard
  * 2. Signed-out visitors (cloud): the search screen, then sign-in to generate
- * 3. Tabs: Untukmu (search or Feed) · Tersimpan · Progres · Profil, plus full-screen views
+ * 3. Tabs: Untukmu (search or Feed) · Progres · Profil (Tersimpan opens from Profil), plus full-screen views
  * Signed-in users are stored in Supabase; without Supabase env vars the app
  * uses localStorage only; ?demo=1 keeps everything in memory and never calls the AI.
  */
@@ -367,6 +373,9 @@ export default function FYPApp() {
   // ==============================
   // 2. SIGNED-OUT VISITORS + OPTIONAL JOB SETUP
   // ==============================
+  // Recommendations follow the learner's career track, else the latest skill feed's track.
+  const recommendTrack = hasOnboarded || savedGoal ? goal.track : skillPacks.packs.find((p) => p.track)?.track ?? null
+
   const preDashboardScreen =
     cloud && auth.status === "signed-out" ? (
       authPrompt ? (
@@ -378,7 +387,13 @@ export default function FYPApp() {
           }}
         />
       ) : (
-        <SkillSearchScreen signedOut onSignIn={() => setAuthPrompt({ query: null })} onSubmit={(q, l) => void runSearch(q, l)} error={searchError} />
+        <SkillSearchScreen
+          signedOut
+          onSignIn={() => setAuthPrompt({ query: null })}
+          onSubmit={(q, l) => void runSearch(q, l)}
+          error={searchError}
+          recommendTrack={recommendTrack}
+        />
       )
     ) : setupOpen ? (
       <OnboardingScreen
@@ -420,6 +435,15 @@ export default function FYPApp() {
   else if (top?.kind === "jobs") overlayScreen = <JobsScreen onBack={closeOverlay} onOpenJob={(id) => openOverlay({ kind: "job", id })} />
   else if (top?.kind === "challenge") overlayScreen = <ChallengeScreen challengeId={top.id} onBack={closeOverlay} />
   else if (top?.kind === "pack") overlayScreen = <JobReadyPackScreen onBack={closeOverlay} access={access.access} />
+  else if (top?.kind === "saved")
+    overlayScreen = (
+      <SavedScreen
+        onBack={closeOverlay}
+        onOpenJob={(id) => openOverlay({ kind: "job", id })}
+        onOpenInFeed={openInFeed}
+        onOpenChallenge={(id) => openOverlay({ kind: "challenge", id })}
+      />
+    )
   else if (top?.kind === "target")
     overlayScreen = <TargetSettingsScreen goal={goal} derived={goalDerived} onSave={saveTarget} onBack={closeOverlay} isDemo={demo.isDemo} />
 
@@ -446,6 +470,8 @@ export default function FYPApp() {
                       trackFeed={hasOnboarded || savedGoal ? { label: TRACK_LABELS[goal.track], onOpen: () => openFeed(TRACK_FEED) } : null}
                       curatedOnly={demo.isDemo}
                       initialLevel={learnerPrefs.level}
+                      displayName={auth.profile?.displayName}
+                      recommendTrack={recommendTrack}
                     />
                   ) : (
                     <FeedScreen
@@ -464,14 +490,6 @@ export default function FYPApp() {
                       onSearch={openSearch}
                     />
                   ))}
-                {activeTab === "saved" && (
-                  <SavedScreen
-                    reserveTop={demo.isDemo}
-                    onOpenJob={(id) => openOverlay({ kind: "job", id })}
-                    onOpenInFeed={openInFeed}
-                    onOpenChallenge={(id) => openOverlay({ kind: "challenge", id })}
-                  />
-                )}
                 {activeTab === "progress" && (
                   <ProgressScreen
                     reserveTop={demo.isDemo}
@@ -499,7 +517,7 @@ export default function FYPApp() {
                     targetTitle={goal.title}
                     onEditTarget={() => openOverlay({ kind: "target" })}
                     onOpenJobs={() => openOverlay({ kind: "jobs" })}
-                    onOpenSaved={() => goToTab("saved")}
+                    onOpenSaved={() => openOverlay({ kind: "saved" })}
                     onOpenProgress={() => goToTab("progress")}
                   />
                 )}
