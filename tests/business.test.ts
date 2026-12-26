@@ -241,6 +241,8 @@ describe("analytics", () => {
       "onboarding_completed",
       "feed_activated",
       "first_lesson_completed",
+      "skill_searched",
+      "skill_feed_generated",
       "lesson_started",
       "lesson_completed",
       "quiz_submitted",

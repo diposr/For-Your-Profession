@@ -4,6 +4,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import JobReadyPackScreen from "@/components/screens/job-ready-pack"
 import SkillMap from "@/components/skill-map"
+import SkillSearchScreen from "@/components/screens/skill-search"
 import { JOB_READY_PACK } from "@/lib/billing"
 import { requiredCompetencies } from "@/lib/competencies"
 
@@ -44,5 +45,48 @@ describe("Skill map (server render)", () => {
     assert.match(html, /Komunikasi/)
     assert.match(html, /Dari lowongan/)
     assert.match(html, /Python/)
+  })
+})
+
+describe("Skill search screen (server render)", () => {
+  const render = (props: Partial<Parameters<typeof SkillSearchScreen>[0]> = {}) =>
+    renderToStaticMarkup(createElement(SkillSearchScreen, { onSubmit: () => {}, ...props }))
+
+  test("asks what skill to learn, with a search box, level chips and suggestions", () => {
+    const html = render()
+    assert.match(html, /Mau belajar skill apa hari ini\?/)
+    assert.match(html, /role="search"/)
+    assert.match(html, /type="search"/)
+    assert.match(html, /maxLength="60"/)
+    assert.match(html, /Masih nol/)
+    assert.match(html, /Public speaking/)
+    assert.match(html, /disusun AI \(Claude\) dan bisa saja keliru/)
+  })
+
+  test("signed-out visitors see that generating needs a free account", () => {
+    const html = render({ signedOut: true, onSignIn: () => {} })
+    assert.match(html, /perlu akun gratis/)
+    assert.match(html, />Masuk</)
+  })
+
+  test("demo mode suggests only skills with FYP content and says it uses no AI", () => {
+    const html = render({ curatedOnly: true })
+    assert.doesNotMatch(html, /Public speaking/)
+    assert.match(html, /tanpa AI/)
+  })
+
+  test("recent packs and the track Feed are listed", () => {
+    const html = render({ recent: [{ id: "abcd1234", title: "Excel untuk Pemula", source: "ai" }], trackFeed: { label: "Data Analyst", onOpen: () => {} } })
+    assert.match(html, /Excel untuk Pemula/)
+    assert.match(html, /Feed jalur Data Analyst/)
+    assert.match(html, />AI</)
+  })
+
+  test("while generating, shows progress and a cancel button instead of the form", () => {
+    const html = render({ loadingQuery: "Figma", onCancel: () => {} })
+    assert.match(html, /MENYIAPKAN FEED/)
+    assert.match(html, /Figma/)
+    assert.match(html, /Batal/)
+    assert.doesNotMatch(html, /role="search"/)
   })
 })

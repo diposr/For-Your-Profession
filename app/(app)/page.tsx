@@ -7,11 +7,27 @@ import { useAuth } from "@/hooks/use-auth"
 import { useLearnerPrefs, type SaveResult } from "@/hooks/use-learner-prefs"
 import { useJobGoal } from "@/hooks/use-job-goal"
 import { useAccess } from "@/hooks/use-access"
+import { useSkillPacks } from "@/hooks/use-skill-packs"
 import { ActivityProvider } from "@/hooks/use-activity"
 import { TargetProvider } from "@/hooks/use-target"
 import { SAVE_ERRORS } from "@/lib/learner-persistence"
 import { EMPTY_PREFS, levelChangeNotice, missingPrefs, type LearnerLevel, type LearnerPrefs, type PartialLearnerPrefs } from "@/lib/learner"
 import { derivedJobGoal, type JobGoal } from "@/lib/job-goal"
+import {
+  CURATED_FALLBACK_ERRORS,
+  curatedPack,
+  detectTrack,
+  findPackByQuery,
+  roleOfTrack,
+  sanitizeSkillQuery,
+  SEARCH_MESSAGES,
+  takePendingSearch,
+  TRACK_FEED,
+  TRACK_LABELS,
+  writePendingSearch,
+  type GenerateErrorCode,
+} from "@/lib/skill-pack"
+import { requestSkillPack } from "@/lib/skill-pack-client"
 import type { Tab } from "@/lib/tabs"
 import type { Attribution } from "@/lib/analytics"
 import { initAnalytics, referralCode, setAnalyticsContext, track } from "@/lib/analytics-client"
@@ -20,6 +36,7 @@ import { clearAllDrafts } from "@/lib/drafts"
 import { updateCareerTrack } from "@/app/actions/profile"
 import AuthScreen from "@/components/screens/auth"
 import OnboardingScreen, { type OnboardingAnswers, type OnboardingResult } from "@/components/screens/onboarding"
+import SkillSearchScreen from "@/components/screens/skill-search"
 import FeedScreen from "@/components/screens/feed"
 import SavedScreen from "@/components/screens/saved"
 import ProgressScreen from "@/components/screens/progress"
@@ -33,6 +50,9 @@ import BottomNav from "@/components/bottom-nav"
 import { FullScreenLoader } from "@/components/logo-loader"
 
 const TAB_LABELS: Record<Tab, string> = { feed: "Untukmu", saved: "Tersimpan", progress: "Progres", profile: "Profil" }
+
+/** Shown when a skill has no FYP content and AI cannot be used right now. */
+const CURATED_HINT = "Untuk sementara coba skill yang punya materi kurasi FYP, misalnya Excel, SQL, Figma, SEO, atau Product roadmap."
 
 /**
  * Demo mode overlay — small floating badge with a progress bar.
@@ -68,13 +88,14 @@ const FRAME =
   "relative flex flex-col w-full h-dvh overflow-hidden md:w-[390px] md:h-[844px] md:rounded-[40px] md:border-8 md:border-[#1A1A1A] md:shadow-[0_20px_60px_rgba(0,0,0,0.8)]"
 
 /**
- * FYP App Root Component — the job-first journey:
- *   job input → skill mapping → personalized Feed → job discovery → apply (external).
+ * FYP App Root Component — the skill-first journey:
+ *   search a skill → AI-made Feed (lessons, quizzes, videos) → keep learning,
+ *   with the job track (target job, skill map, jobs) available from Profil.
  * 1. Hydration guard
- * 2. Sign-in (cloud) and onboarding (target job, level, goal, skill map)
- * 3. Tabs: Untukmu (Feed) · Tersimpan · Progres · Profil, plus full-screen views
+ * 2. Signed-out visitors (cloud): the search screen, then sign-in to generate
+ * 3. Tabs: Untukmu (search or Feed) · Tersimpan · Progres · Profil, plus full-screen views
  * Signed-in users are stored in Supabase; without Supabase env vars the app
- * uses localStorage only; ?demo=1 keeps everything in memory.
+ * uses localStorage only; ?demo=1 keeps everything in memory and never calls the AI.
  */
 export default function FYPApp() {
   const appState = useAppState()
@@ -94,17 +115,27 @@ export default function FYPApp() {
   const learnerPrefs: PartialLearnerPrefs = demo.isDemo ? demo.learnerPrefs : learner.prefs
   const missing = missingPrefs(learnerPrefs)
 
-  // Target job (demo: memory only). Older accounts without one get a goal
-  // derived from their track until they set their own.
+  // Skill packs (search → AI Feed). Stored per account / browser; memory only in demo.
+  const packScope = demo.isDemo ? null : cloud ? (auth.status === "signed-in" ? auth.user?.id ?? null : null) : "local"
+  const skillPacks = useSkillPacks(packScope)
+  // Which Feed is open: a pack, the career-track Feed, or the search screen.
+  // Never chosen yet: people who set up a target job keep their track Feed;
+  // everyone else starts on the search screen.
+  const feedChoice: string | null = skillPacks.active === undefined ? (hasOnboarded ? TRACK_FEED : null) : skillPacks.active
+  const activePack = feedChoice !== null && feedChoice !== TRACK_FEED ? skillPacks.activePack : null
+  const [searchOpen, setSearchOpen] = useState(false)
+  const showSearch = searchOpen || feedChoice === null || (feedChoice !== TRACK_FEED && !activePack)
+
+  // Target job (demo: memory only). Without one, a goal is derived from the
+  // track (or from the open pack's track) so jobs and progress still work.
   const jobGoal = useJobGoal({ mode: storeMode, user: auth.user })
   const [demoGoal, setDemoGoal] = useState<JobGoal | null>(null)
   const savedGoal = demo.isDemo ? demoGoal : jobGoal.goal
-  const goal: JobGoal | null = savedGoal ?? (selectedCareer ? derivedJobGoal(selectedCareer) : null)
+  const goal: JobGoal = savedGoal ?? derivedJobGoal(selectedCareer ?? activePack?.track ?? null)
   const goalDerived = !savedGoal && !demo.isDemo
 
-  // Onboarded before level/goal or target jobs existed: ask only what is
-  // missing, unless they chose "Nanti saja" (then defaults are used).
-  const needsSetup = !demo.isDemo && hasOnboarded && (missing.length > 0 || !savedGoal) && !learner.skipped
+  // The job-target onboarding is optional now: opened from Profil.
+  const [setupOpen, setSetupOpen] = useState(false)
 
   const access = useAccess(cloud && auth.status === "signed-in", auth.user?.id ?? null)
   const cohortId = access.access.cohorts[0]?.id ?? null
@@ -117,7 +148,7 @@ export default function FYPApp() {
   }
   useEffect(() => {
     if (!feedNotice || activeTab !== "feed") return
-    const timer = setTimeout(() => setFeedNotice(null), 2800)
+    const timer = setTimeout(() => setFeedNotice(null), 3200)
     return () => clearTimeout(timer)
   }, [feedNotice, activeTab])
 
@@ -133,12 +164,110 @@ export default function FYPApp() {
   // Bottom nav: the demo tour drives tabs itself.
   const setActiveTab = demo.isDemo ? () => {} : (tab: Tab) => goToTab(tab)
 
-  // Quest task / saved item → its card in the Feed
+  /** Opens a pack or the track Feed (TRACK_FEED) on the Untukmu tab. */
+  const openFeed = (choice: string) => {
+    skillPacks.open(choice)
+    setSearchOpen(false)
+    goToTab("feed")
+  }
+
+  // Quest task / saved item → its card in the career-track Feed
   const [feedFocus, setFeedFocus] = useState<string | null>(null)
   const openInFeed = (key: string) => {
     setFeedFocus(key)
-    goToTab("feed")
+    openFeed(TRACK_FEED)
   }
+
+  // ---- skill search ------------------------------------------------------------
+  const [generating, setGenerating] = useState<string | null>(null)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [authPrompt, setAuthPrompt] = useState<{ query: string | null } | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+
+  const openSearch = () => {
+    setSearchError(null)
+    setSearchOpen(true)
+  }
+
+  /** FYP's own content for the skill, when it fits a track. */
+  const openCurated = (query: string, level: LearnerLevel | null, notice: string | null) => {
+    const pack = curatedPack(query, level)
+    if (!pack) return false
+    const role = roleOfTrack(pack.track)
+    skillPacks.add(pack)
+    track("skill_feed_generated", { result: "curated", content_id: pack.id, ...(role ? { role } : {}) })
+    if (notice) setFeedNotice(notice)
+    setSearchOpen(false)
+    goToTab("feed")
+    return true
+  }
+
+  const runSearch = async (rawQuery: string, level: LearnerLevel | null) => {
+    const query = sanitizeSkillQuery(rawQuery)
+    if (!query || generating) return
+    setSearchError(null)
+    const role = roleOfTrack(detectTrack(query))
+    const roleProps = role ? { role } : {}
+    track("skill_searched", { ...roleProps, ...(level ? { level } : {}) })
+
+    // Same skill again: open the pack already on this device (no AI quota used).
+    const existing = findPackByQuery(skillPacks.packs, query, { allowCurated: demo.isDemo })
+    if (existing) {
+      track("skill_feed_generated", { result: "reused", content_id: existing.id, ...roleProps })
+      openFeed(existing.id)
+      return
+    }
+    if (demo.isDemo) {
+      if (!openCurated(query, level, null)) setSearchError(SEARCH_MESSAGES.demo)
+      return
+    }
+    if (cloud && auth.status !== "signed-in") {
+      writePendingSearch(sessionStorage, { query, level })
+      track("skill_feed_generated", { result: "login_required", ...roleProps })
+      setAuthPrompt({ query })
+      return
+    }
+
+    setGenerating(query)
+    const controller = new AbortController()
+    abortRef.current = controller
+    const result = await requestSkillPack(query, level, { signal: controller.signal })
+    abortRef.current = null
+    setGenerating(null)
+
+    if (result.ok) {
+      skillPacks.add(result.pack)
+      track("skill_feed_generated", { result: "ai", content_id: result.pack.id, ...roleProps })
+      if (result.remaining !== null && result.remaining <= 2) setFeedNotice(`Sisa ${result.remaining} skill baru hari ini`)
+      setSearchOpen(false)
+      goToTab("feed")
+      return
+    }
+    if (result.error === "aborted") return
+    // Local mode has no accounts, so "login required" there means AI is off for this deploy.
+    const code: GenerateErrorCode | "network" = !cloud && result.error === "login_required" ? "ai_not_configured" : result.error
+    const fallback = CURATED_FALLBACK_ERRORS.has(code)
+    if (fallback && openCurated(query, level, `${SEARCH_MESSAGES[code]} Ini materi kurasi FYP yang paling dekat.`)) return
+    track("skill_feed_generated", { result: code, ...roleProps })
+    if (code === "not_learnable" && result.message) setSearchError(`${SEARCH_MESSAGES.not_learnable} Alasan: ${result.message}`)
+    else if (fallback) setSearchError(`${SEARCH_MESSAGES[code]} ${CURATED_HINT}`)
+    else setSearchError(SEARCH_MESSAGES[code])
+  }
+
+  // A search typed before signing in runs once the account is ready.
+  const runSearchRef = useRef(runSearch)
+  useEffect(() => {
+    runSearchRef.current = runSearch
+  })
+  const pendingCheckedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const userId = auth.user?.id
+    if (!cloud || auth.status !== "signed-in" || !userId || !skillPacks.hydrated || pendingCheckedFor.current === userId) return
+    pendingCheckedFor.current = userId
+    setAuthPrompt(null)
+    const pending = takePendingSearch(sessionStorage)
+    if (pending) void runSearchRef.current(pending.query, pending.level)
+  }, [cloud, auth.status, auth.user?.id, skillPacks.hydrated])
 
   /** Profile → Level & Tujuan. The UI only changes after the save succeeds. */
   const changeLearnerPrefs = async (next: LearnerPrefs): Promise<SaveResult> => {
@@ -172,6 +301,8 @@ export default function FYPApp() {
     appState.completeOnboarding(career)
     track("onboarding_completed", { role: newGoal?.roleId ?? savedGoal?.roleId, level: prefs.level, goal: prefs.goal })
     announce(previous, saved.prefs.level)
+    setSetupOpen(false)
+    openFeed(TRACK_FEED)
     return { ok: true }
   }
 
@@ -190,13 +321,14 @@ export default function FYPApp() {
       else appState.completeOnboarding(next.track)
       track("job_goal_created", { role: next.roleId, has_jd: next.jdSkills.length > 0, result: goalDerived ? "created" : "updated" })
     }
-    setOverlays([])
     setFeedNotice(`Feed disusun untuk target: ${next.title}`)
-    goToTab("feed")
+    openFeed(TRACK_FEED)
     return { ok: true }
   }
 
-  const isHydrated = demo.isDemo ? true : appState.isHydrated && learner.hydrated && jobGoal.hydrated && auth.status !== "loading"
+  const isHydrated = demo.isDemo
+    ? true
+    : appState.isHydrated && learner.hydrated && jobGoal.hydrated && skillPacks.hydrated && auth.status !== "loading"
 
   // ---- analytics: start once the mode is known -------------------------------
   const [attribution, setAttribution] = useState<Attribution>({})
@@ -209,7 +341,7 @@ export default function FYPApp() {
     if (started.isNewSession) track("landing_viewed", { own_ref: referralCode() })
     if (started.returning) track("user_returned")
   }, [isHydrated, demo.isDemo, cloud])
-  const roleId = goal?.roleId
+  const roleId = goal.roleId
   useEffect(() => {
     setAnalyticsContext({ role: roleId, cohort_id: cohortId ?? undefined })
   }, [roleId, cohortId])
@@ -220,6 +352,8 @@ export default function FYPApp() {
         clearAllDrafts()
         appState.resetAppState()
         setOverlays([])
+        setSearchOpen(false)
+        pendingCheckedFor.current = null
       }
     : undefined
 
@@ -231,22 +365,35 @@ export default function FYPApp() {
   }
 
   // ==============================
-  // 2. SIGN-IN + ONBOARDING
+  // 2. SIGNED-OUT VISITORS + OPTIONAL JOB SETUP
   // ==============================
   const preDashboardScreen =
     cloud && auth.status === "signed-out" ? (
-      <AuthScreen />
-    ) : !hasOnboarded || needsSetup ? (
+      authPrompt ? (
+        <AuthScreen
+          intro={authPrompt.query ? `Masuk atau daftar gratis untuk membuat feed "${authPrompt.query}".` : undefined}
+          onBack={() => {
+            takePendingSearch(sessionStorage)
+            setAuthPrompt(null)
+          }}
+        />
+      ) : (
+        <SkillSearchScreen signedOut onSignIn={() => setAuthPrompt({ query: null })} onSubmit={(q, l) => void runSearch(q, l)} error={searchError} />
+      )
+    ) : setupOpen ? (
       <OnboardingScreen
         onComplete={completeOnboarding}
         initialCareer={hasOnboarded ? selectedCareer : null}
         existingGoal={hasOnboarded ? savedGoal : null}
         known={hasOnboarded ? learnerPrefs : EMPTY_PREFS}
-        onSkip={hasOnboarded ? learner.skipForNow : undefined}
+        onSkip={() => {
+          if (hasOnboarded) learner.skipForNow()
+          setSetupOpen(false)
+        }}
       />
     ) : null
 
-  if (preDashboardScreen || !goal) {
+  if (preDashboardScreen) {
     return (
       <div className="min-h-dvh w-full md:flex md:items-center md:justify-center md:px-4" style={{ background: "#0A0A0A" }}>
         <div
@@ -265,7 +412,8 @@ export default function FYPApp() {
   const progressOwner = cloud ? auth.user?.id ?? null : null
   const activityScope = demo.isDemo ? null : cloud ? auth.user?.id ?? null : "local"
   const top = overlays[overlays.length - 1]
-  const feedKey = `${goal.roleId}:${goal.track}:${goal.title}:${goal.jdSkills.join(",")}`
+  const feedKey = activePack ? `pack:${activePack.id}` : `${goal.roleId}:${goal.track}:${goal.title}:${goal.jdSkills.join(",")}`
+  const canCloseSearch = feedChoice === TRACK_FEED || activePack !== null
 
   let overlayScreen: React.ReactNode = null
   if (top?.kind === "job") overlayScreen = <JobDetailScreen jobId={top.id} onBack={closeOverlay} onOpenJobs={() => openOverlay({ kind: "jobs" })} />
@@ -283,21 +431,39 @@ export default function FYPApp() {
             {demo.isDemo && <DemoOverlay activeTab={activeTab} timeRemaining={demo.timeRemaining} totalDuration={demo.totalDuration} />}
             <div className={FRAME} style={{ background: "#0A0A0A" }}>
               <main className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
-                {activeTab === "feed" && (
-                  <FeedScreen
-                    key={feedKey}
-                    reserveTop={demo.isDemo}
-                    focusKey={feedFocus}
-                    onFocusHandled={() => setFeedFocus(null)}
-                    learnerLevel={learnerPrefs.level}
-                    levelNotice={feedNotice}
-                    onOpenJob={(id) => openOverlay({ kind: "job", id })}
-                    onOpenJobs={() => openOverlay({ kind: "jobs" })}
-                    onOpenChallenge={(id) => openOverlay({ kind: "challenge", id })}
-                    onEditTarget={() => openOverlay({ kind: "target" })}
-                    cohortId={cohortId}
-                  />
-                )}
+                {activeTab === "feed" &&
+                  (showSearch ? (
+                    <SkillSearchScreen
+                      reserveTop={demo.isDemo}
+                      loadingQuery={generating}
+                      error={searchError}
+                      onSubmit={(q, l) => void runSearch(q, l)}
+                      onCancel={() => abortRef.current?.abort()}
+                      onClose={canCloseSearch ? () => setSearchOpen(false) : undefined}
+                      recent={skillPacks.packs.map((p) => ({ id: p.id, title: p.title, source: p.source }))}
+                      onOpenRecent={openFeed}
+                      onRemoveRecent={skillPacks.remove}
+                      trackFeed={hasOnboarded || savedGoal ? { label: TRACK_LABELS[goal.track], onOpen: () => openFeed(TRACK_FEED) } : null}
+                      curatedOnly={demo.isDemo}
+                      initialLevel={learnerPrefs.level}
+                    />
+                  ) : (
+                    <FeedScreen
+                      key={feedKey}
+                      reserveTop={demo.isDemo}
+                      focusKey={feedFocus}
+                      onFocusHandled={() => setFeedFocus(null)}
+                      learnerLevel={learnerPrefs.level}
+                      levelNotice={feedNotice}
+                      onOpenJob={(id) => openOverlay({ kind: "job", id })}
+                      onOpenJobs={() => openOverlay({ kind: "jobs" })}
+                      onOpenChallenge={(id) => openOverlay({ kind: "challenge", id })}
+                      onEditTarget={() => openOverlay({ kind: "target" })}
+                      cohortId={cohortId}
+                      pack={activePack}
+                      onSearch={openSearch}
+                    />
+                  ))}
                 {activeTab === "saved" && (
                   <SavedScreen
                     reserveTop={demo.isDemo}
@@ -326,7 +492,7 @@ export default function FYPApp() {
                     learnerPrefs={learnerPrefs}
                     onLearnerPrefsChange={changeLearnerPrefs}
                     isDemo={demo.isDemo}
-                    onCompleteLearnerPrefs={!demo.isDemo && missing.length > 0 ? learner.resume : undefined}
+                    onCompleteLearnerPrefs={!demo.isDemo && (missing.length > 0 || !hasOnboarded) ? () => setSetupOpen(true) : undefined}
                     displayName={auth.profile?.displayName}
                     onSignOut={signOut}
                     onDisplayNameChange={auth.setDisplayName}

@@ -2,7 +2,7 @@
 
 Untuk pengelola FYP: menerapkan migrasi, membuat kohort kampus, memberi akses beta, dan membaca metrik. Semua langkah SQL dijalankan di **SQL editor Supabase**, yang berjalan sebagai admin. Tidak ada service key di aplikasi atau di browser.
 
-> Urutan wajib: **staging dulu, baru produksi.** Migrasi `20261226000000_job_discovery_mvp.sql` belum diterapkan di mana pun.
+> Urutan wajib: **staging dulu, baru produksi.** Migrasi `20261226000000_job_discovery_mvp.sql` dan `20261227000000_ai_generations.sql` belum diterapkan di mana pun.
 
 ## 1. Menerapkan migrasi
 
@@ -14,6 +14,12 @@ Untuk pengelola FYP: menerapkan migrasi, membuat kohort kampus, memberi akses be
 6. Baru setelah itu terapkan ke produksi, dengan persetujuan pemilik project.
 
 Sebelum migrasi diterapkan, aplikasi tetap jalan: event diterima lalu dibuang, kotak kode kampus di Progres menampilkan "Status akses belum bisa dimuat" (dan "Fitur kode kampus belum aktif" bila kode dikirim), dan semua pengguna berada di tingkat gratis.
+
+### 1a. Migrasi batas harian AI
+
+Setelah migrasi di atas, jalankan `supabase/migrations/20261227000000_ai_generations.sql`, lalu `supabase/tests/ai_generations_check.sql` (hasil terakhir harus `ALL CHECKS PASSED`). Migrasi ini membuat tabel `ai_generations` (hanya jumlah generasi per user per hari, tanpa teks skill) dan dua fungsi: `record_ai_generation` dan `ai_generation_usage`. Sebelum diterapkan, batas harian dihitung per instance server saja, jadi hanya batas lunak.
+
+Catatan: daftar nama event di `20261226000000_job_discovery_mvp.sql` sudah ditambah `skill_searched` dan `skill_feed_generated`. Kalau migrasi itu sudah telanjur diterapkan sebelum perubahan ini, tambahkan dua nama itu ke constraint `analytics_events_name_check` secara manual.
 
 ## 2. Membuat kohort kampus
 
@@ -79,7 +85,30 @@ Set `NEXT_PUBLIC_FYP_ANALYTICS=off`, lalu deploy ulang. Mode demo (`?demo=1`) me
 
 Buka `supabase/reports/metrics.sql`, jalankan query yang dibutuhkan. Definisi tiap metrik ada di `docs/BUSINESS-METRICS.md`.
 
-## 8. Menambah lowongan nyata
+## 8. Mengaktifkan feed skill buatan AI
+
+Semua variabel di bawah adalah env **server** di Vercel (tanpa awalan `NEXT_PUBLIC_`). Mulai dari environment **Preview**, cek di preview deployment, baru Production.
+
+| Variabel | Wajib | Isi |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Ya, untuk AI | API key dari console.anthropic.com. Tanpa ini, search memakai materi kurasi FYP. |
+| `YOUTUBE_API_KEY` | Opsional | API key Google Cloud dengan **YouTube Data API v3** aktif. Tanpa ini, feed AI tidak punya video. |
+| `FYP_AI_DAILY_LIMIT` | Opsional | Skill baru per user per hari. Default 5, maksimal 100. |
+| `FYP_AI_GLOBAL_DAILY_LIMIT` | Opsional | Skill baru untuk seluruh aplikasi per hari. Default 300. |
+
+Setelah mengubah env, deploy ulang.
+
+Pengaman biaya:
+
+- Pasang **spend limit** bulanan di Anthropic Console (Settings → Limits). Batas harian di aplikasi bukan pengganti batas di sisi provider.
+- Batasi API key YouTube hanya untuk YouTube Data API v3. Kuota default 10.000 unit per hari; satu feed memakai satu pencarian (100 unit), jadi sekitar 100 feed per hari.
+- Jangan pernah menaruh kedua key di kode, di `NEXT_PUBLIC_*`, atau di chat. Key hanya dibaca di `app/api/skills/generate/route.ts`.
+
+Mengecek pemakaian: `select result, count(*) from public.ai_generations where created_at > now() - interval '1 day' group by 1;`
+
+Mematikan AI sementara: hapus `ANTHROPIC_API_KEY` lalu deploy ulang. Search tetap jalan dengan materi kurasi untuk skill yang termasuk jalur FYP.
+
+## 9. Menambah lowongan nyata
 
 Lowongan ada di `lib/job-listings.ts` dan divalidasi skema `JobListingSchema` (`lib/jobs.ts`). Aturannya:
 

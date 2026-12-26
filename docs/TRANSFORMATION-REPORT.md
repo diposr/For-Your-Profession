@@ -121,7 +121,7 @@ Tab "quest" yang tersimpan dari versi lama otomatis dibuka sebagai Progres.
 | Pembayaran / checkout | Ditunda | Validasi WTP dulu lewat concierge. Checkout palsu dilarang. |
 | Isi Job Ready Pack (paket tantangan, review praktisi, review CV, rencana 14 hari) | Ditunda, ditandai "Belum tersedia" | Belum dibangun. Tidak boleh terlihat berfungsi. |
 | Lowongan nyata | Ditunda; dipakai 10 lowongan **contoh** berlabel "CONTOH" | Belum ada sumber resmi atau mitra. Scraping dilarang. |
-| Inferensi AI | Ditunda; ada antarmuka dan fallback rule-based | Belum perlu untuk MVP. Biaya dan privasi belum dinilai. |
+| Inferensi AI untuk analisis lowongan | Ditunda; ada antarmuka dan fallback rule-based | Teks lowongan tidak dikirim ke AI. (Feed skill memakai AI: bagian 14a.) |
 | Sinkron aktivitas antar perangkat | Ditunda | Simpanan dan progres hanya di perangkat ini, dan aplikasi mengatakannya. |
 | Halaman Job Portal | Dihapus (dilebur) | Fungsinya pindah ke Feed, Lowongan, dan kartu pencarian. |
 | Menu "Segera hadir" di Profil | Dihapus | Tidak berfungsi. Bookmarks digantikan Tersimpan. |
@@ -202,11 +202,45 @@ Provider React: `ActivityProvider` (`hooks/use-activity.tsx`) dan `TargetProvide
 
 ### 14. Status integrasi AI
 
-**Inferensi AI tidak aktif.**
+> Diperbarui 26 Des 2026: lihat bagian 14a (search skill + feed AI).
 
-- `lib/ai/job-analyzer.ts` mendefinisikan antarmuka `JobAnalyzer`. Satu-satunya implementasinya `ruleBasedAnalyzer` (`usesAI: false`), yang mencocokkan kata kunci dengan batas kata di perangkat pengguna.
-- Tidak ada API key, tidak ada panggilan jaringan, dan teks lowongan tidak dikirim ke mana pun.
-- Bila nanti memakai model AI, implementasinya dipasang di `getJobAnalyzer()` dan dijalankan di server, dengan fallback ke rule-based.
+- **Analisis deskripsi lowongan: tetap tanpa AI.** `lib/ai/job-analyzer.ts` mendefinisikan antarmuka `JobAnalyzer`. Satu-satunya implementasinya `ruleBasedAnalyzer` (`usesAI: false`), yang mencocokkan kata kunci dengan batas kata di perangkat pengguna. Teks lowongan tidak dikirim ke mana pun.
+- **Feed skill: memakai AI (Claude Haiku 5.5)**, hanya bila `ANTHROPIC_API_KEY` dipasang di server. Tanpa key, aplikasi jatuh ke materi kurasi FYP.
+
+### 14a. Search skill sebagai layar pertama, feed dibuat AI
+
+**Alur.** Pengguna baru langsung melihat layar "Mau belajar skill apa hari ini?" (`components/screens/skill-search.tsx`). Setelah mengetik skill:
+
+1. Pengunjung yang belum login diminta masuk atau daftar. Skill yang diketik disimpan di `sessionStorage` dan otomatis diproses setelah login.
+2. Browser memanggil `POST /api/skills/generate` (`app/api/skills/generate/route.ts`).
+3. Server memeriksa: input valid, AI terpasang, user login, satu proses per user, batas harian per user (`FYP_AI_DAILY_LIMIT`, default 5) dan total aplikasi (`FYP_AI_GLOBAL_DAILY_LIMIT`, default 300).
+4. Claude Haiku 5.5 (`claude-haiku-5-5`, structured output) menyusun 4 materi pendek, masing-masing dengan 1 kuis. Teks pengguna dikirim sebagai data di dalam tag `<skill>`, sudah dibersihkan.
+5. Server mencari maksimal 3 video lewat YouTube Data API resmi (`YOUTUBE_API_KEY`, opsional) dengan `safeSearch=strict` dan `videoEmbeddable=true`. Video diputar lewat embed resmi YouTube.
+6. Hasil model divalidasi dan dipotong sesuai batas (`normalizeGeneratedPack` di `lib/skill-pack.ts`). Browser memvalidasi ulang sebelum menyimpan.
+7. Feed tampil: kartu pembuka → materi → kuis → video, berulang. Bila skill termasuk jalur target pengguna, kartu lowongan dan tips ikut diselipkan. Di akhir ada kartu "Cari skill lain".
+
+**Fallback tanpa AI.** Bila AI tidak terpasang, batas harian habis, AI sibuk/gagal, atau mode demo, skill yang termasuk salah satu jalur FYP (contoh: Excel, SQL, Figma, SEO, Product roadmap) dibuka dengan materi kurasi FYP, berlabel "KURASI". Skill lain mendapat pesan yang jelas. Mode demo (`?demo=1`) tidak pernah memanggil AI.
+
+**Yang berubah dari alur sebelumnya.**
+
+- Onboarding target pekerjaan tidak lagi dipaksa. Pengguna lama yang sudah punya target tetap membuka Feed jalurnya. Target pekerjaan, peta skill, dan lowongan tetap ada lewat Profil ("Lengkapi"), Progres, dan tombol target di Feed jalur.
+- Header Feed punya tombol search.
+- Kuis AI ikut menambah XP (`lib/quiz-registry.ts`).
+- Kartu AI tidak bisa disimpan ke Tersimpan, karena Tersimpan hanya mengenal katalog FYP.
+
+**Data dan privasi.**
+
+- Pack disimpan di perangkat (`localStorage fyp-skill-packs:<akun>`), maksimal 12, tidak disinkronkan antar perangkat.
+- Database hanya mencatat **jumlah** generasi per user per hari (`ai_generations`: user, jenis, hasil, waktu), tanpa teks skill dan tanpa isi pack.
+- Analytics tidak menerima teks yang diketik. `content_id` berisi id pack (hash 8 karakter), bukan teks pencarian.
+- Teks skill dikirim ke Anthropic (dan kata kunci video ke Google/YouTube) untuk membuat feed. Ini perlu disebut di kebijakan privasi sebelum dibuka untuk umum. **[Butuh keputusan]**
+
+**Status verifikasi.**
+
+- **[Teruji]** Unit test: validasi pack, deteksi jalur, fallback kurasi, urutan feed, batas harian, penanganan refusal/max_tokens/error API, parsing YouTube, validasi respons di browser, render layar search. Model dan YouTube **dipalsukan** di tes; tidak ada panggilan API sungguhan.
+- **[Belum diuji]** Panggilan nyata ke Claude dan YouTube. Kualitas dan akurasi materi buatan AI belum dinilai manusia.
+- **[Belum diuji]** Migrasi `20261227000000_ai_generations.sql` belum diterapkan; skrip cek `supabase/tests/ai_generations_check.sql` belum dijalankan. Sampai diterapkan, batas harian dihitung per instance server (lunak, hilang saat restart).
+- **[Butuh uji nyata]** Waktu tunggu generasi (target di bawah 30 detik) dan batas durasi fungsi Vercel (`maxDuration = 60`).
 
 ### 15. Sumber data lowongan dan batasannya
 

@@ -21,6 +21,9 @@ export const EVENT_NAMES = [
   "onboarding_completed",
   "feed_activated",
   "first_lesson_completed",
+  // skill search (AI skill packs)
+  "skill_searched",
+  "skill_feed_generated",
   // learning
   "lesson_started",
   "lesson_completed",

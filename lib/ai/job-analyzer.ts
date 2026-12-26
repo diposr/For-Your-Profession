@@ -1,9 +1,10 @@
 /**
  * Job description analysis behind a provider interface.
  *
- * STATUS: no AI provider is configured or called anywhere in FYP. The only
+ * STATUS: job descriptions are never sent to an AI provider. The only
  * implementation is the deterministic rule-based analyzer (keyword matching
  * on the competency model in lib/competencies.ts), and it runs on the device.
+ * (AI is used elsewhere: skill packs, see lib/ai/skill-generator.ts.)
  *
  * Adding a provider later (e.g. a server-side route that calls an LLM) means
  * implementing JobAnalyzer, keeping the rule-based analyzer as the fallback

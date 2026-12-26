@@ -1,12 +1,22 @@
 "use client"
 
 import { useState, useRef, useEffect, useCallback, useMemo, type ReactNode } from "react"
-import { Bookmark, Share2, SkipForward, Brain, Target, ChevronRight } from "lucide-react"
+import { Bookmark, Share2, SkipForward, Brain, Target, ChevronRight, Search, Sparkles } from "lucide-react"
 import { getCareerContent, getLevel, type FeedItem } from "@/lib/content"
 import { useQuestProgress } from "@/hooks/use-quest-progress"
 import { useActivity } from "@/hooks/use-activity"
 import { useTarget } from "@/hooks/use-target"
-import { getLesson, getQuiz, QUIZ_XP, type QuizSlide } from "@/lib/lessons"
+import { getLesson, getQuiz, QUIZ_XP, type Lesson, type QuizSlide } from "@/lib/lessons"
+import {
+  isGeneratedKey,
+  packFeedSlots,
+  packLessonViews,
+  packVideoViews,
+  TRACK_LABELS,
+  type PackLessonView,
+  type SkillPack,
+} from "@/lib/skill-pack"
+import { SourceBadge } from "@/components/screens/skill-search"
 import LessonPlayer from "@/components/lesson-player"
 import QuizOptions from "@/components/quiz-options"
 import FeedVideo from "@/components/feed-video"
@@ -14,7 +24,7 @@ import { ChallengeCard, CategoryChip, JobFeedCard, JobSearchCard, TipCard } from
 import { getVideos, type FeedVideo as FeedVideoData, type ParsedVideo } from "@/lib/videos"
 import { DEMO_PAUSE_EVENT } from "@/hooks/use-demo-mode"
 import type { LearnerLevel } from "@/lib/learner"
-import { interleaveFeed, rankLearning } from "@/lib/feed-builder"
+import { interleaveFeed, rankLearning, type PlannedSlot } from "@/lib/feed-builder"
 import { getTip, tipsForTrack, type CareerTip } from "@/lib/career-tips"
 import { challengesForTrack, getChallenge, type WorkChallenge } from "@/lib/challenge"
 import { CATEGORY_LABELS } from "@/lib/catalog"
@@ -42,13 +52,10 @@ interface FeedScreenProps {
   onEditTarget: () => void
   /** Campus cohort the learner belongs to (for the cohort_activated milestone). */
   cohortId?: string | null
-}
-
-const careerLabels: Record<string, string> = {
-  "data-analyst": "Data Analyst",
-  "ui-ux-designer": "UI/UX Designer",
-  "digital-marketing": "Digital Marketing",
-  "product-manager": "Product Manager",
+  /** A skill pack from the search screen; without one the Feed follows the career track. */
+  pack?: SkillPack | null
+  /** Opens the skill search screen. */
+  onSearch: () => void
 }
 
 type Video = FeedVideoData & ParsedVideo
@@ -56,12 +63,15 @@ type Video = FeedVideoData & ParsedVideo
 /** A Feed card: learning (video, lesson, quiz) or an extra (job, job search, tip, challenge). */
 type Entry =
   | { kind: "video"; key: string; title: string; video: Video }
-  | { kind: "materi"; key: string; title: string; item: FeedItem }
-  | { kind: "quiz"; key: string; title: string; item: FeedItem; quiz: QuizSlide }
+  | { kind: "materi"; key: string; title: string; lessonId: string; skillTag: string; lesson: Lesson }
+  | { kind: "quiz"; key: string; title: string; lessonId: string; quiz: QuizSlide }
   | { kind: "job"; key: string; title: string; ranked: RankedJob }
   | { kind: "job-search"; key: string; title: string }
   | { kind: "tip"; key: string; title: string; tip: CareerTip }
   | { kind: "challenge"; key: string; title: string; challenge: WorkChallenge }
+  /** Skill packs: the first card (what this Feed covers) and the last one (search again). */
+  | { kind: "intro"; key: string; title: string; pack: SkillPack; lessons: number; quizzes: number; videos: number }
+  | { kind: "search-more"; key: string; title: string }
 
 /**
  * The job-first Feed. Learning cards are ordered for the level and the target
@@ -86,20 +96,56 @@ function buildEntries({
 }): Entry[] {
   const lessons = feed.filter((item) => getLesson(item.id))
   const learning = rankLearning({ lessons, videos, level, hasQuiz: (item) => Boolean(getQuiz(item.id)), prioritySkills, completedLessons })
-  const byJob = new Map(jobs.map((j) => [j.job.id, j]))
   const planned = interleaveFeed(learning, {
     jobIds: jobs.map((j) => j.job.id),
     tipIds: tipsForTrack(careerTrack).map((t) => t.id),
     challengeId: challengesForTrack(careerTrack)[0]?.id ?? null,
   })
+  return toEntries(planned, (item) => ({ skillTag: item.skillTag, lesson: getLesson(item.id)!, quiz: getQuiz(item.id) }), jobs)
+}
+
+/**
+ * A skill pack's Feed: an intro card, then lesson → quiz → video per lesson.
+ * Jobs and tips join only when the skill belongs to the learner's target track.
+ */
+function buildPackEntries({ pack, track: careerTrack, jobs }: { pack: SkillPack; track: string; jobs: readonly RankedJob[] }): Entry[] {
+  const lessons = packLessonViews(pack)
+  const videos = packVideoViews(pack)
+  const learning = packFeedSlots<PackLessonView, Video>(lessons, videos, (l) => l.quiz !== null)
+  const planned =
+    pack.track && pack.track === careerTrack
+      ? interleaveFeed(learning, { jobIds: jobs.map((j) => j.job.id), tipIds: tipsForTrack(careerTrack).map((t) => t.id), challengeId: null })
+      : learning
+  const entries = toEntries(planned, (l) => l, jobs)
+  if (!entries.length) return []
+  const intro: Entry = {
+    kind: "intro",
+    key: `intro-${pack.id}`,
+    title: pack.title,
+    pack,
+    lessons: lessons.length,
+    quizzes: lessons.filter((l) => l.quiz).length,
+    videos: videos.length,
+  }
+  return [intro, ...entries, { kind: "search-more", key: "search-more", title: "Cari skill lain" }]
+}
+
+function toEntries<L extends { id: string; title: string }>(
+  planned: readonly PlannedSlot<L, Video>[],
+  lessonOf: (lesson: L) => { skillTag: string; lesson: Lesson; quiz: QuizSlide | null },
+  jobs: readonly RankedJob[]
+): Entry[] {
+  const byJob = new Map(jobs.map((j) => [j.job.id, j]))
   return planned.map((slot): Entry => {
     switch (slot.kind) {
       case "video":
         return { kind: "video", key: slot.key, title: slot.video.title, video: slot.video }
-      case "lesson":
-        return { kind: "materi", key: slot.key, title: slot.lesson.title, item: slot.lesson }
+      case "lesson": {
+        const { skillTag, lesson } = lessonOf(slot.lesson)
+        return { kind: "materi", key: slot.key, title: slot.lesson.title, lessonId: slot.lesson.id, skillTag, lesson }
+      }
       case "quiz":
-        return { kind: "quiz", key: slot.key, title: slot.lesson.title, item: slot.lesson, quiz: getQuiz(slot.lesson.id)! }
+        return { kind: "quiz", key: slot.key, title: slot.lesson.title, lessonId: slot.lesson.id, quiz: lessonOf(slot.lesson).quiz! }
       case "job": {
         const ranked = byJob.get(slot.jobId)!
         return { kind: "job", key: slot.key, title: ranked.job.title, ranked }
@@ -129,6 +175,8 @@ export default function FeedScreen({
   onOpenChallenge,
   onEditTarget,
   cohortId = null,
+  pack = null,
+  onSearch,
 }: FeedScreenProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
   /** Feed-wide sound preference for videos; null until the person chooses. */
@@ -149,20 +197,22 @@ export default function FeedScreen({
   const content = getCareerContent(careerTrack)
   const entries = useMemo(
     () =>
-      buildEntries({
-        feed: content.feed,
-        videos: getVideos(careerTrack),
-        level: learnerLevel,
-        track: careerTrack,
-        prioritySkills,
-        completedLessons: completedSnapshot,
-        jobs: jobsSnapshot,
-      }),
-    [content.feed, careerTrack, learnerLevel, prioritySkills, completedSnapshot, jobsSnapshot]
+      pack
+        ? buildPackEntries({ pack, track: careerTrack, jobs: jobsSnapshot })
+        : buildEntries({
+            feed: content.feed,
+            videos: getVideos(careerTrack),
+            level: learnerLevel,
+            track: careerTrack,
+            prioritySkills,
+            completedLessons: completedSnapshot,
+            jobs: jobsSnapshot,
+          }),
+    [pack, content.feed, careerTrack, learnerLevel, prioritySkills, completedSnapshot, jobsSnapshot]
   )
   const { totalXP, isHydrated, quizAnswers, answerQuiz } = useQuestProgress()
   const { level } = getLevel(totalXP)
-  const careerLabel = careerLabels[careerTrack] || "Career Track"
+  const careerLabel = pack ? pack.title : TRACK_LABELS[careerTrack as keyof typeof TRACK_LABELS] ?? "Career Track"
 
   const flash = useCallback((message: string, ms = 2500) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current)
@@ -204,10 +254,10 @@ export default function FeedScreen({
     if (activity.reachMilestone("first_lesson_completed")) track("first_lesson_completed", { content_id: id })
     if (cohortId && activity.reachMilestone("cohort_activated")) track("cohort_activated", { cohort_id: cohortId })
   }
-  const submitQuiz = (id: string, choice: number) => {
+  const submitQuiz = (id: string, quiz: QuizSlide, choice: number) => {
     if (id in quizAnswers) return
     answerQuiz(id, choice)
-    track("quiz_submitted", { content_id: id, content_category: "practice", result: getQuiz(id)?.answer === choice ? "correct" : "incorrect" })
+    track("quiz_submitted", { content_id: id, content_category: "practice", result: quiz.answer === choice ? "correct" : "incorrect" })
   }
   const toggleJobSaved = (jobId: string) => {
     const nowSaved = activity.toggleSaved("job", jobId)
@@ -290,21 +340,49 @@ export default function FeedScreen({
     container.scrollTo({ top: index * container.clientHeight, behavior: "smooth" })
   }, [])
 
+  const searchButton = (
+    <button
+      onClick={onSearch}
+      aria-label="Cari skill lain"
+      className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+      style={{ background: "#1C1C1C", border: "1px solid #2E2E2E", color: "#FAFAFA" }}
+    >
+      <Search className="w-4 h-4" aria-hidden />
+    </button>
+  )
+
   const header = (
     <div className={`shrink-0 flex items-center gap-2 px-4 ${reserveTop ? "pt-12" : "pt-2"} pb-2`} style={{ background: "#0A0A0A", borderBottom: "0.5px solid #1F1F1F" }}>
-      <span style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>Untukmu</span>
-      <button
-        onClick={onEditTarget}
-        className="ml-auto min-w-0 flex items-center gap-1.5 h-9 px-3 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
-        style={{ background: "#1C1C1C", border: "1px solid #2E2E2E" }}
-        aria-label={`Target pekerjaan: ${target.goal.title}. Ubah target`}
-      >
-        <Target className="w-4 h-4 shrink-0" color="#FF4D1C" aria-hidden />
-        <span className="truncate" style={{ fontFamily: font, fontSize: "13px", fontWeight: 700, color: "#FAFAFA", maxWidth: "190px" }}>
-          {target.goal.title}
-        </span>
-        <ChevronRight className="w-4 h-4 shrink-0" color="#888888" aria-hidden />
-      </button>
+      {pack ? (
+        <>
+          {searchButton}
+          <span className="min-w-0 truncate" style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>
+            {pack.title}
+          </span>
+          <span className="ml-auto">
+            <SourceBadge source={pack.source} />
+          </span>
+        </>
+      ) : (
+        <>
+          <span style={{ fontFamily: font, fontWeight: 800, fontSize: "17px", color: "#FAFAFA" }}>Untukmu</span>
+          <span className="ml-auto flex items-center gap-2 min-w-0">
+            {searchButton}
+            <button
+              onClick={onEditTarget}
+              className="min-w-0 flex items-center gap-1.5 h-9 px-3 rounded-full focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+              style={{ background: "#1C1C1C", border: "1px solid #2E2E2E" }}
+              aria-label={`Target pekerjaan: ${target.goal.title}. Ubah target`}
+            >
+              <Target className="w-4 h-4 shrink-0" color="#FF4D1C" aria-hidden />
+              <span className="truncate" style={{ fontFamily: font, fontSize: "13px", fontWeight: 700, color: "#FAFAFA", maxWidth: "150px" }}>
+                {target.goal.title}
+              </span>
+              <ChevronRight className="w-4 h-4 shrink-0" color="#888888" aria-hidden />
+            </button>
+          </span>
+        </>
+      )}
     </div>
   )
 
@@ -313,10 +391,18 @@ export default function FeedScreen({
       <div className="h-full flex flex-col" style={{ background: "#0A0A0A" }}>
         {header}
         <div className="flex-1 flex flex-col items-center justify-center px-8 text-center gap-3">
-          <p style={{ fontFamily: font, fontSize: "16px", fontWeight: 700, color: "#FAFAFA" }}>Belum ada konten untuk target ini</p>
-          <p style={{ fontFamily: font, fontSize: "14px", lineHeight: 1.5, color: "#999999" }}>Coba ganti target pekerjaan ke posisi yang lebih dekat.</p>
-          <button onClick={onEditTarget} className="h-11 px-5 rounded-xl" style={{ background: "#FF4D1C", color: "#FFFFFF", fontFamily: font, fontWeight: 700 }}>
-            Ubah target
+          <p style={{ fontFamily: font, fontSize: "16px", fontWeight: 700, color: "#FAFAFA" }}>
+            {pack ? "Feed ini kosong" : "Belum ada konten untuk target ini"}
+          </p>
+          <p style={{ fontFamily: font, fontSize: "14px", lineHeight: 1.5, color: "#999999" }}>
+            {pack ? "Coba cari skill lain." : "Coba ganti target pekerjaan ke posisi yang lebih dekat."}
+          </p>
+          <button
+            onClick={pack ? onSearch : onEditTarget}
+            className="h-11 px-5 rounded-xl"
+            style={{ background: "#FF4D1C", color: "#FFFFFF", fontFamily: font, fontWeight: 700 }}
+          >
+            {pack ? "Cari skill" : "Ubah target"}
           </button>
         </div>
       </div>
@@ -324,7 +410,9 @@ export default function FeedScreen({
   }
 
   const actionsFor = (entry: Entry, size: "sm" | "md" | "rail") => {
-    const saved = activity.isSaved("content", entry.key)
+    // AI-made cards are not in FYP's catalog, so Tersimpan could not show them.
+    const canSave = !isGeneratedKey(entry.key)
+    const saved = canSave && activity.isSaved("content", entry.key)
     const toggle = () => {
       const nowSaved = activity.toggleSaved("content", entry.key)
       flash(nowSaved ? "Disimpan" : "Dihapus dari simpanan", 1600)
@@ -333,15 +421,17 @@ export default function FeedScreen({
       // Over video: bare icons with a soft shadow, so they don't cover the video
       return (
         <>
-          <button
-            onClick={toggle}
-            aria-label={saved ? "Hapus dari simpanan" : "Simpan"}
-            aria-pressed={saved}
-            className="w-10 h-10 flex items-center justify-center"
-            style={{ color: saved ? "#FF4D1C" : "#FFFFFF", filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.85))" }}
-          >
-            <Bookmark className="h-[22px] w-[22px]" fill={saved ? "currentColor" : "none"} />
-          </button>
+          {canSave && (
+            <button
+              onClick={toggle}
+              aria-label={saved ? "Hapus dari simpanan" : "Simpan"}
+              aria-pressed={saved}
+              className="w-10 h-10 flex items-center justify-center"
+              style={{ color: saved ? "#FF4D1C" : "#FFFFFF", filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.85))" }}
+            >
+              <Bookmark className="h-[22px] w-[22px]" fill={saved ? "currentColor" : "none"} />
+            </button>
+          )}
           <button
             onClick={() => handleShare(entry.title)}
             aria-label="Bagikan"
@@ -356,15 +446,17 @@ export default function FeedScreen({
     const dim = size === "sm" ? "w-10 h-10" : "w-11 h-11"
     return (
       <>
-        <button
-          onClick={toggle}
-          aria-label={saved ? "Hapus dari simpanan" : "Simpan"}
-          aria-pressed={saved}
-          className={`${dim} rounded-full flex items-center justify-center shrink-0`}
-          style={{ background: saved ? "#FF4D1C" : "rgba(28,28,28,0.85)", color: saved ? "#FFFFFF" : "#BBBBBB" }}
-        >
-          <Bookmark className="h-5 w-5" fill={saved ? "currentColor" : "none"} />
-        </button>
+        {canSave && (
+          <button
+            onClick={toggle}
+            aria-label={saved ? "Hapus dari simpanan" : "Simpan"}
+            aria-pressed={saved}
+            className={`${dim} rounded-full flex items-center justify-center shrink-0`}
+            style={{ background: saved ? "#FF4D1C" : "rgba(28,28,28,0.85)", color: saved ? "#FFFFFF" : "#BBBBBB" }}
+          >
+            <Bookmark className="h-5 w-5" fill={saved ? "currentColor" : "none"} />
+          </button>
+        )}
         <button
           onClick={() => handleShare(entry.title)}
           aria-label="Bagikan"
@@ -449,13 +541,13 @@ export default function FeedScreen({
           } else if (entry.kind === "materi") {
             body = (
               <LessonPlayer
-                lesson={getLesson(entry.item.id)!}
-                title={entry.item.title}
-                skillTag={entry.item.skillTag}
+                lesson={entry.lesson}
+                title={entry.title}
+                skillTag={entry.skillTag}
                 active={active}
                 onNext={onNext}
-                onStart={() => lessonStarted(entry.item.id)}
-                onFinish={() => lessonFinished(entry.item.id)}
+                onStart={() => lessonStarted(entry.lessonId)}
+                onFinish={() => lessonFinished(entry.lessonId)}
                 reserveTop={false}
                 actions={actionsFor(entry, "sm")}
               />
@@ -466,13 +558,17 @@ export default function FeedScreen({
                 entry={entry}
                 careerLabel={careerLabel}
                 levelLabel={isHydrated ? `Level ${level}` : "Level –"}
-                chosen={quizAnswers[entry.item.id]}
-                onAnswer={(choice) => submitQuiz(entry.item.id, choice)}
+                chosen={quizAnswers[entry.lessonId]}
+                onAnswer={(choice) => submitQuiz(entry.lessonId, entry.quiz, choice)}
                 actions={actionsFor(entry, "md")}
                 onSkip={onNext}
                 reserveTop={false}
               />
             )
+          } else if (entry.kind === "intro") {
+            body = <PackIntroCard entry={entry} onNext={onNext} />
+          } else if (entry.kind === "search-more") {
+            body = <SearchMoreCard onSearch={onSearch} />
           } else if (entry.kind === "job") {
             body = (
               <JobFeedCard
@@ -527,6 +623,8 @@ function categoryOf(entry: Entry) {
   switch (entry.kind) {
     case "video":
     case "materi":
+    case "intro":
+    case "search-more":
       return "learn" as const
     case "quiz":
     case "challenge":
@@ -559,7 +657,7 @@ function QuizCard({
   onSkip?: () => void
   reserveTop: boolean
 }) {
-  const { quiz, item } = entry
+  const { quiz } = entry
   const answered = chosen !== undefined
   const correct = answered && chosen === quiz.answer
 
@@ -596,7 +694,7 @@ function QuizCard({
             </span>
             {/* Dropped once answered so the explanation fits on short screens */}
             {!answered && (
-              <span style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>dari materi &ldquo;{item.title}&rdquo;</span>
+              <span style={{ fontFamily: font, fontSize: "12px", color: "#999999" }}>dari materi &ldquo;{entry.title}&rdquo;</span>
             )}
           </div>
           <h3 className="mt-2 mb-3" style={{ fontFamily: font, fontWeight: 800, fontSize: "20px", lineHeight: 1.3, color: "#FFFFFF" }}>
@@ -626,6 +724,68 @@ function QuizCard({
           </button>
         )}
       </div>
+    </div>
+  )
+}
+
+/** First card of a skill pack: what the Feed covers and where it came from. */
+function PackIntroCard({ entry, onNext }: { entry: Extract<Entry, { kind: "intro" }>; onNext?: () => void }) {
+  const { pack } = entry
+  const counts = [`${entry.lessons} materi`, `${entry.quizzes} kuis`, entry.videos ? `${entry.videos} video` : null].filter(Boolean).join(" · ")
+  return (
+    <div className="h-full flex flex-col px-6 py-6" style={{ background: "linear-gradient(160deg, #FF4D1C1F 0%, #0A0A0A 60%)" }}>
+      <div className="flex-1 min-h-0 flex flex-col justify-center">
+        <span className="flex items-center gap-2">
+          <SourceBadge source={pack.source} />
+          {pack.track && (
+            <span style={{ fontFamily: font, fontSize: "12px", fontWeight: 600, color: "#999999" }}>Jalur {TRACK_LABELS[pack.track]}</span>
+          )}
+        </span>
+        <h2 className="mt-3" style={{ fontFamily: font, fontWeight: 800, fontSize: "28px", lineHeight: 1.15, color: "#FAFAFA" }}>
+          {pack.title}
+        </h2>
+        {pack.summary && (
+          <p className="mt-3" style={{ fontFamily: font, fontSize: "16px", lineHeight: 1.5, color: "#CCCCCC" }}>
+            {pack.summary}
+          </p>
+        )}
+        <p className="mt-4" style={{ fontFamily: font, fontSize: "14px", fontWeight: 700, color: "#FFD60A" }}>
+          {counts}
+        </p>
+        <p className="mt-6" style={{ fontFamily: font, fontSize: "13px", lineHeight: 1.5, color: "#888888" }}>
+          {pack.source === "ai"
+            ? "Materi dan kuis disusun AI (Claude), video dari YouTube. AI bisa keliru, jadi cek ulang hal yang penting."
+            : "Materi kurasi FYP dan video kreator yang tayang lewat pemutar resmi platformnya."}
+        </p>
+      </div>
+      {onNext && (
+        <button
+          onClick={onNext}
+          className="shrink-0 h-12 rounded-xl flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+          style={{ background: "#FF4D1C", color: "#FFFFFF", fontFamily: font, fontWeight: 700, fontSize: "16px" }}
+        >
+          <Sparkles className="w-5 h-5" aria-hidden /> Mulai belajar
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Last card of a skill pack. */
+function SearchMoreCard({ onSearch }: { onSearch: () => void }) {
+  return (
+    <div className="h-full flex flex-col items-center justify-center px-8 text-center" style={{ background: "#0A0A0A" }}>
+      <p style={{ fontFamily: font, fontSize: "13px", fontWeight: 700, letterSpacing: "0.08em", color: "#777777" }}>FEED SELESAI</p>
+      <h2 className="mt-2" style={{ fontFamily: font, fontWeight: 800, fontSize: "24px", lineHeight: 1.2, color: "#FAFAFA" }}>
+        Mau belajar skill apa lagi?
+      </h2>
+      <button
+        onClick={onSearch}
+        className="mt-6 h-12 px-6 rounded-xl flex items-center justify-center gap-2 focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+        style={{ background: "#FF4D1C", color: "#FFFFFF", fontFamily: font, fontWeight: 700, fontSize: "16px" }}
+      >
+        <Search className="w-5 h-5" aria-hidden /> Cari skill lain
+      </button>
     </div>
   )
 }

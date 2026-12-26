@@ -2,7 +2,7 @@
 
 import { track } from "@/lib/analytics-client"
 import { useState, type FormEvent } from "react"
-import { Loader2 } from "lucide-react"
+import { ArrowLeft, Loader2 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import BrandLogo from "@/components/brand-logo"
 
@@ -43,7 +43,11 @@ function friendlyError(message: string): string {
   return "Terjadi kesalahan. Coba lagi."
 }
 
-export default function AuthScreen() {
+/**
+ * `intro`: why sign-in is asked right now (e.g. the skill they searched).
+ * `onBack`: back to the search screen.
+ */
+export default function AuthScreen({ intro, onBack }: { intro?: string; onBack?: () => void } = {}) {
   const [mode, setMode] = useState<Mode>("sign-up")
   const [displayName, setDisplayName] = useState("")
   const [email, setEmail] = useState("")
@@ -101,6 +105,16 @@ export default function AuthScreen() {
       className="min-h-screen md:min-h-0 md:h-full flex flex-col px-5 py-12 safe-area-inset-top safe-area-inset-bottom"
       style={{ background: "#0A0A0A" }}
     >
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="self-start -mt-8 mb-4 flex items-center gap-1.5 h-10 pr-3 rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFD60A]"
+          style={{ fontFamily: font, fontSize: "14px", fontWeight: 600, color: "#BBBBBB" }}
+        >
+          <ArrowLeft className="w-5 h-5" aria-hidden /> Kembali
+        </button>
+      )}
       <div className="text-center mb-10">
         <h1 className="flex justify-center">
           <BrandLogo height={64} />
@@ -110,6 +124,11 @@ export default function AuthScreen() {
             ? "Buat akun untuk menyimpan progres dan portofolio kamu."
             : "Masuk untuk melanjutkan belajar."}
         </p>
+        {intro && (
+          <p className="mt-3 px-3 py-2 rounded-xl" style={{ fontFamily: font, color: "#FFD60A", fontSize: "14px", background: "#FFD60A14", border: "1px solid #FFD60A33" }}>
+            {intro}
+          </p>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 flex-1">

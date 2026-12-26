@@ -9,11 +9,13 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react"
 import { UserProgress, DEFAULT_PROGRESS, getCareerContent, computeXP } from "@/lib/content"
 import { createClient } from "@/lib/supabase/client"
-import { getQuiz, QUIZ_XP } from "@/lib/lessons"
+import { QUIZ_XP } from "@/lib/lessons"
+import { quizAnswerOf, quizRegistryVersion, subscribeQuizRegistry } from "@/lib/quiz-registry"
 
 const STORAGE_KEY = "fyp-quest-progress"
 /** Feed quiz answers (feed item id → chosen option), per account. */
@@ -71,9 +73,12 @@ function useQuestProgressState(userId: string | null) {
     setQuizAnswers((prev) => (quizId in prev ? prev : { ...prev, [quizId]: choice }))
   }, [])
 
+  // AI skill-pack quizzes register their answers when the packs load.
+  const registryVersion = useSyncExternalStore(subscribeQuizRegistry, quizRegistryVersion, quizRegistryVersion)
   const quizXP = useMemo(
-    () => Object.entries(quizAnswers).filter(([id, choice]) => getQuiz(id)?.answer === choice).length * QUIZ_XP,
-    [quizAnswers]
+    () => Object.entries(quizAnswers).filter(([id, choice]) => quizAnswerOf(id) === choice).length * QUIZ_XP,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- registryVersion: answers registered later
+    [quizAnswers, registryVersion]
   )
 
   // ---- Load ------------------------------------------------------------

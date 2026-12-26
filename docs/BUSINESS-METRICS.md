@@ -17,6 +17,7 @@ Tidak ada event yang dikirim di **mode demo** (`?demo=1`) atau bila `NEXT_PUBLIC
 - Password, email, nama, nomor HP, isi CV, isi deskripsi lowongan yang ditempel, dan jawaban tertulis tantangan kerja.
 - Teks bebas apa pun. Nilai props hanya boleh berupa identifier pendek (`^[A-Za-z0-9._:-]{1,64}$`), angka, atau boolean. Nilai lain dibuang di klien **dan** di server.
 - Kode kampus. Kode adalah rahasia akses, jadi tidak pernah masuk ke props event.
+- Teks skill yang diketik di layar search. Yang dicatat hanya jalur FYP yang terdeteksi (`role`) dan id pack berupa hash.
 
 Identitas yang dipakai:
 
@@ -40,6 +41,8 @@ Setiap event otomatis membawa konteks: `channel`, `campaign`, `referral_code` (a
 | `signup_completed` | Daftar akun berhasil | `result`: `signed_in` / `needs_confirmation` | `components/screens/auth.tsx` |
 | `job_goal_created` | Target pekerjaan disimpan (onboarding atau Ubah target) | `role`, `has_jd`, `result`: `created` / `updated` | `app/(app)/page.tsx` |
 | `onboarding_completed` | Onboarding selesai dan tersimpan | `role`, `level`, `goal` | `app/(app)/page.tsx` |
+| `skill_searched` | Skill dikirim dari layar search | `role` (bila skill termasuk jalur FYP), `level` | `app/(app)/page.tsx` |
+| `skill_feed_generated` | Hasil search | `result`: `ai` / `curated` / `reused` / `login_required` / kode error (`daily_limit`, `not_learnable`, `ai_not_configured`, …); `content_id` = id pack (hash 8 karakter) bila berhasil | `app/(app)/page.tsx` |
 | `feed_activated` | Pertama kali Feed tampil untuk akun/browser ini | `role` | `components/screens/feed.tsx` |
 | `first_lesson_completed` | Materi pertama selesai (sekali) | `content_id` | `components/screens/feed.tsx` |
 | `lesson_started` | Kartu materi mulai diputar | `content_id`, `content_category=learn` | `components/screens/feed.tsx` |
@@ -68,6 +71,7 @@ Catatan penting:
 
 | Metrik | Definisi | Query |
 |---|---|---|
+| Hasil search skill | Jumlah per `result` dari `skill_feed_generated`, plus browser unik yang mencari | #10 |
 | Funnel aktivasi | Browser unik per langkah: landing → target dibuat → onboarding selesai → Feed aktif → materi pertama selesai → lihat lowongan → tantangan selesai → klik Lamar | `metrics.sql` #2 |
 | Akuisisi per channel | Landing, signup, dan landing dari referral per `utm_source`/`utm_campaign` (first touch) | #3 |
 | Retensi D1 / D7 | Dari browser yang pertama datang di hari X, berapa yang punya event di hari X+1 / X+7 (zona Asia/Jakarta). Kolom `d7_complete` menandai kohort yang sudah cukup umur. | #4 |

@@ -166,3 +166,17 @@ select created_at, name, anon_id, props
 from public.analytics_events
 where created_at >= now() - interval '30 days'
 order by created_at;
+
+-- ============================================================
+-- 10. Skill search outcomes (search screen → AI / curated Feed)
+--     The typed skill is never stored; `role` is the FYP track it matched.
+-- ============================================================
+with params as (select now() - interval '30 days' as since)
+select coalesce(props->>'result', '-')   as result,
+       coalesce(props->>'role', '(di luar jalur FYP)') as role,
+       count(*)                          as events,
+       count(distinct anon_id)           as browsers
+from public.analytics_events, params
+where name = 'skill_feed_generated' and created_at >= params.since
+group by 1, 2
+order by events desc;

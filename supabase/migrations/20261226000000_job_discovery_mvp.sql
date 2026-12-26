@@ -227,6 +227,7 @@ create table public.analytics_events (
   name        text not null check (name in (
                 'landing_viewed', 'signup_completed', 'referral_received',
                 'job_goal_created', 'onboarding_completed', 'feed_activated', 'first_lesson_completed',
+                'skill_searched', 'skill_feed_generated',
                 'lesson_started', 'lesson_completed', 'quiz_submitted', 'work_challenge_started', 'work_challenge_completed',
                 'job_card_viewed', 'job_saved', 'apply_clicked',
                 'job_ready_pack_viewed', 'pricing_option_selected', 'checkout_started', 'purchase_completed',
